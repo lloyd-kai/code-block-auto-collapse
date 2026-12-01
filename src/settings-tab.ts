@@ -72,6 +72,9 @@ const UPDATE_MODE: Record<keyof CodeBlockSettings, SettingsUpdateMode> = {
 	enableMarkers: "content",
 	markerRegex: "content",
 	markerScale: "content",
+	showClassLabels: "content",
+	showFunctionLabels: "content",
+	showSymbolDescriptions: "content",
 };
 
 /**
@@ -214,6 +217,9 @@ export class CodeBlockAutoCollapseSettingTab extends PluginSettingTab {
 				heading: t("rendering.heading"),
 				items: [
 					toggle("rendering.syntaxHighlight", "syntaxHighlight"),
+					toggle("rendering.showClassLabels", "showClassLabels"),
+					toggle("rendering.showFunctionLabels", "showFunctionLabels"),
+					toggle("rendering.showSymbolDescriptions", "showSymbolDescriptions"),
 					toggle("rendering.enableMarkers", "enableMarkers"),
 					text("rendering.markerRegex", "markerRegex"),
 					slider("rendering.markerScale", "markerScale", 1, 6, 0.5),

@@ -10,16 +10,16 @@ export class CodeLens {
 	private readonly el: HTMLElement;
 	private readonly bodyEl: HTMLElement;
 	private lines: readonly string[] = [];
+	private renderedLines: readonly string[] | null = null;
+	private renderedLine = -1;
 	private currentLine = 0;
 	private anchorY = 0;
 	private visible = false;
 
 	constructor(parent: HTMLElement) {
-		const doc = parent.ownerDocument;
-		this.el = doc.createDiv({ cls: "code-block-auto-collapse__lens" });
+		this.el = parent.createDiv({ cls: "code-block-auto-collapse__lens" });
 		this.el.setAttribute("aria-hidden", "true");
 		this.bodyEl = this.el.createDiv({ cls: "code-block-auto-collapse__lens-body" });
-		parent.appendChild(this.el);
 	}
 
 	isVisible(): boolean {
@@ -32,16 +32,22 @@ export class CodeLens {
 			this.hide();
 			return;
 		}
+		const nextLine = clamp(currentLine, 0, count - 1);
 		this.lines = lines;
-		this.currentLine = clamp(currentLine, 0, count - 1);
+		this.currentLine = nextLine;
 		this.anchorY = anchorClientY;
+		// 仍在同一行且源码数组未更换时，只更新浮层位置，避免每帧清空重建 9 行 DOM
+		if (this.visible && this.renderedLines === lines && this.renderedLine === nextLine) {
+			this.position();
+			return;
+		}
 		const size = Math.min(WINDOW_LINES, count);
-		const start = clamp(this.currentLine - Math.floor(size / 2), 0, Math.max(0, count - size));
+		const start = clamp(nextLine - Math.floor(size / 2), 0, Math.max(0, count - size));
 		// 直接在 bodyEl 里重建，省掉 DocumentFragment 这一层
 		this.bodyEl.empty();
 		for (let index = start; index < start + size; index++) {
 			const row = this.bodyEl.createDiv({ cls: "code-block-auto-collapse__lens-line" });
-			if (index === this.currentLine) row.classList.add("is-current");
+			if (index === nextLine) row.classList.add("is-current");
 			row.createSpan({
 				cls: "code-block-auto-collapse__lens-number",
 				text: String(index + 1),
@@ -52,6 +58,8 @@ export class CodeLens {
 				text: content.length > 0 ? content : " ",
 			});
 		}
+		this.renderedLines = lines;
+		this.renderedLine = nextLine;
 		this.visible = true;
 		this.el.classList.add("is-visible");
 		this.position();
@@ -72,6 +80,8 @@ export class CodeLens {
 	destroy(): void {
 		// 丢掉对整份源码的引用，别让预览比代码块活得久
 		this.lines = [];
+		this.renderedLines = null;
+		this.renderedLine = -1;
 		this.visible = false;
 		this.el.remove();
 	}

@@ -26,7 +26,8 @@ function parseRgb(value: string): [number, number, number] | null {
 	return [parts[0], parts[1], parts[2]];
 }
 
-function toRgbTuple(value: string): [number, number, number] | null {
+/** 解析常见 #rgb / #rrggbb / rgb() / rgba() 为 RGB 三元组，供像素缓冲直写复用。 */
+export function toRgbTuple(value: string): [number, number, number] | null {
 	return parseHex(value) ?? parseRgb(value);
 }
 

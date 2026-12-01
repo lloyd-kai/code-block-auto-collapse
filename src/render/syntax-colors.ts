@@ -1,5 +1,3 @@
-import { readCssVariable } from "../util/color";
-
 /**
  * 语法颜色采集。
  *
@@ -100,7 +98,7 @@ function buildTokenRuns(code: HTMLElement): ColorRuns | null {
 	return { starts: Int32Array.from(starts), ends: Int32Array.from(ends), colors };
 }
 
-/** 从 token class 或主题变量推断词法兜底配色。 */
+/** 从主题 CSS 变量（O(1)）优先推断配色，仅在缺失时做有界（最多 150 个 span）DOM 抽样。 */
 export function readPalette(code: HTMLElement, fallbackText: string): Palette {
 	const palette: Palette = {
 		text: fallbackText,
@@ -110,37 +108,56 @@ export function readPalette(code: HTMLElement, fallbackText: string): Palette {
 		number: fallbackText,
 		function: fallbackText,
 	};
-	const view = code.ownerDocument.defaultView ?? window;
-	const spans = Array.from(code.querySelectorAll("span"));
-	const assign = (key: PaletteKey, needles: readonly string[]): void => {
-		for (const span of spans) {
-			const classes = typeof span.className === "string" ? span.className.toLowerCase() : "";
-			if (classes.length === 0 || !needles.some((needle) => classes.includes(needle))) continue;
-			const color = view.getComputedStyle(span).color;
-			if (color) {
-				palette[key] = color;
-				return;
-			}
-		}
-	};
-	assign("keyword", ["keyword", "tag", "property", "builtin"]);
-	assign("string", ["string", "char", "quote", "attr-value"]);
-	assign("comment", ["comment", "meta"]);
-	assign("number", ["number", "constant", "atom", "boolean"]);
-	assign("function", ["function", "method", "class-name"]);
 
+	// 1. O(1) 优先读取主题 CSS 变量（覆盖默认主题、Phycat、AnuPpuccin、Style Settings 等）
 	const variables: Array<[PaletteKey, string]> = [
+		["keyword", "--code-keyword"],
+		["string", "--code-string"],
+		["comment", "--code-comment"],
+		["number", "--code-value"],
+		["function", "--code-function"],
 		["keyword", "--text-accent"],
 		["string", "--text-success"],
 		["comment", "--text-muted"],
 		["number", "--text-warning"],
 		["function", "--text-accent"],
 	];
+	const view = code.ownerDocument.defaultView ?? window;
+	const computed = view.getComputedStyle(code);
 	for (const [key, name] of variables) {
 		if (palette[key] !== fallbackText) continue;
-		const value = readCssVariable(code, name, "");
-		// 主题变量常常是 var() 链，canvas 无法解析，直接跳过
+		const value = computed.getPropertyValue(name).trim();
 		if (value.length > 0 && !value.startsWith("var(")) palette[key] = value;
+	}
+
+	// 2. 仅当仍有色槽未命中时才做有界 span 抽样（最多检查前 150 个节点，避免大代码块全量遍历 30,000+ span）
+	const missing: Array<[PaletteKey, readonly string[]]> = (
+		[
+			["keyword", ["keyword", "tag", "property", "builtin"]],
+			["string", ["string", "char", "quote", "attr-value"]],
+			["comment", ["comment", "meta"]],
+			["number", ["number", "constant", "atom", "boolean"]],
+			["function", ["function", "method", "class-name"]],
+		] as Array<[PaletteKey, readonly string[]]>
+	).filter(([key]) => palette[key] === fallbackText);
+
+	if (missing.length > 0) {
+		const spans = code.getElementsByTagName("span");
+		const limit = Math.min(spans.length, 150);
+		for (let i = 0; i < limit && missing.length > 0; i++) {
+			const span = spans[i];
+			const classes = typeof span.className === "string" ? span.className.toLowerCase() : "";
+			if (classes.length === 0) continue;
+			for (let m = missing.length - 1; m >= 0; m--) {
+				const [key, needles] = missing[m];
+				if (!needles.some((needle) => classes.includes(needle))) continue;
+				const color = view.getComputedStyle(span).color;
+				if (color) {
+					palette[key] = color;
+					missing.splice(m, 1);
+				}
+			}
+		}
 	}
 	return palette;
 }

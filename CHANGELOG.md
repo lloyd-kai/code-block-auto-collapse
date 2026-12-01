@@ -9,6 +9,66 @@ Obsidian constraint that rules out pre-release suffixes in `manifest.version`.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-01
+
+### Changed
+
+- **Click-to-expand structure doc cards in `CodeFocusModal`**: outline items now default to a clean single row (`badge + name + line`) and expand a spacious 3-line detail box (`功能 / 参数 / 返回`) on click (with accordion switching and click-again to collapse). Fixed Obsidian's default fixed button height (`--input-height`) squeezing multi-line outline items into overlapping text, widened the outline column to `336px`, and increased minimap label card padding and spacing to prevent overlap.
+
+## [0.3.1] - 2026-12-01
+
+### Added
+
+- **IDEA-style 3-line structure doc cards in `CodeFocusModal` outline**: every `class`, `interface`, `struct`, `enum`, and `function` item in the left structure panel now displays a compact 3-line summary (`功能 / 参数 / 返回` in Chinese, `Func / Args / Ret` in English), parsed from Google-style Python docstrings (`Args:` / `Attributes:` / `Returns:`) and JSDoc/Javadoc (`@param` / `@returns`) with automatic signature fallback for parameters, constructors, interface fields, and return types.
+
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- **Google-style doc comment summaries across minimaps and the IDEA focus view**: `collectCodeSymbols()` now extracts first-sentence summaries from Python Google-style docstrings (`"""..."""`, skipping `Args:` / `Returns:` / `Attributes:` sections) and leading JSDoc / Javadoc / `///` / `//` / `#` comments (skipping decorators and `@param` tags). Descriptions render beneath class/function labels in all minimaps, in the focus view's left structure outline, and in its top breadcrumb bar.
+- Added the `showSymbolDescriptions` toggle in Rendering settings (enabled by default).
+
+### Changed
+
+- **ImageData pixel-buffer minimap rasterizer**: replaced tens of thousands of per-character `ctx.fillRect()` calls per frame with direct writes into a reused `Uint8ClampedArray` `ImageData` buffer + single `putImageData()`, cutting minimap redraw time by ~50–100x with zero per-frame buffer allocations.
+- **Incremental DOM row pool in `CodeFocusModal`**: scrolling now diffs only rows entering/leaving the viewport instead of clearing and recreating ~90 highlighted lines on every scroll tick, and skips full Prism DOM token scanning on blocks over 1,500 lines for instant opening.
+- **Instant modal close & event isolation**: `CodeFocusModal.onClose()` hides the modal before teardown to avoid full-page reflow spikes; `WindowContext` now ignores scroll and mutation events originating from modals, CodeMirror scrollers, and sidebars so scrolling or closing the focus view no longer triggers background note updates.
+- **O(1) theme palette lookup**: `readPalette()` now resolves `--code-*` CSS variables first via a single `getComputedStyle` call and bounds fallback span sampling to 150 nodes instead of scanning tens of thousands of DOM spans.
+
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- **IDEA-style CodeGlance focus view (`CodeFocusModal`)**: click **CodeGlance view** on any decorated code block (in both Reading view and Live Preview) to open a full-height inspector with a collapsible Class/MARK/Function structure outline, virtualized syntax-colored code viewer (smooth even for tens of thousands of lines), in-block search (`Cmd/Ctrl+F`) with minimap match ticks, and a full-height CodeGlance minimap that is no longer constrained by the collapsed block's height.
+- **Class / structure classification labels in minimaps (`src/render/code-symbols.ts`)**: automatically extracts `class`, `interface`, `struct`, `enum`, `trait`, `impl`, `namespace`, functions/methods, and `MARK`/`#region` annotations across major languages and renders priority-ordered, anti-overlapping category labels directly on the minimap canvas.
+- New settings `showClassLabels` (enabled by default) and `showFunctionLabels` (disabled by default) in the Rendering group, with full English and Chinese UI translations.
+
+## [0.1.0] - 2026-12-01
+
+Pre-1.0 development series started from `0.1.0` (all pre-release iterations use `0.x.y` until the public release version is finalized).
+
+### Added
+
+- Native Live Preview (CodeMirror 6) support via `registerEditorExtension`: automatically folds long fenced code blocks while keeping the first `previewLines` visible, auto-expands when the cursor enters a block (Vim-friendly), and renders IDEA CodeGlance-style syntax-colored minimaps beside long blocks.
+- `tools/bump-version.mjs` (`npm run bump -- <x.y.z>`) to synchronize versions across `manifest.json`, `package.json`, `package-lock.json`, `versions.json`, and both halves of `README.md`.
+- Collapsed code block expand buttons now display the total line count (`Expand code (N lines)` / `展开代码（N 行）`).
+- Regression tests covering fenced block parsing, Live Preview collapse/expand, virtual-scrolled reading sections, theme `padding-top` height accounting, canvas dirty-check skipping, hover preview delay tracking and same-line DOM reuse, and threshold-lowering rebuilds.
+
+### Changed
+
+- Added canvas render dirty-checking in `CodeMinimap.draw()` so unchanged scroll frames update only the viewport overlay instead of repainting the entire canvas.
+- Made lexical fallback palette scanning lazy in `CodeMinimap.createLookup()`, skipping `querySelectorAll("span")` when reading-view syntax tokens are already available, and prioritized Obsidian `--code-*` theme variables for accurate palette colors across themes and Style Settings.
+- Cached `<code>` computed style metrics (`lineHeight`, `color`, `fontFamily`) in `CodeMinimap` and scroll container lookups in `CodeBlockView`, invalidating on theme change or window migration.
+
+### Fixed
+
+- Fixed a critical runtime crash (`DOMException: Only one element on document allowed`) caused by calling `doc.createDiv()` / `doc.createEl()` on `Document` instances — in Obsidian's `enhance.js`, `Node.prototype.createEl` appends to `this`, aborting the post-processor pipeline before folding, minimap creation, copy button, and Prism highlighting could run. Switched detached wrappers to `doc.win.createDiv()` and child nodes to `parentEl.createDiv()` / `parentEl.createEl()`, moved post-processing priority to `200` (after Prism), and tightened the DOM test mock so calling `createDiv` on `Document` fails tests immediately.
+- Fixed code blocks failing to collapse or losing their minimap in Reading view under virtual scrolling and hot-enabling: added `MarkdownRenderChild` cleanup, stopped destroying detached cached sections while `parentNode` is still intact, and added a throttled `MutationObserver` + active-leaf scan to catch newly mounted blocks (including Hover Editor panes).
+- Fixed compatibility with themes like Phycat and AnuPpuccin: included `<pre>` top padding/border in collapsed preview height, raised expand button and hover preview z-index above decorative code-block headers, protected collapsed `max-height` / `overflow` / `margin` specificity, and skipped non-code Mermaid/Dataview `<pre>` blocks.
+- Fixed bottom fade mask and expand button alignment when the minimap is docked on the left (`.is-minimap-left`), and aligned the CSS grid minimum width (`60px`) with `MINIMAP_WIDTH_RANGE`.
+- Fixed `rebuildAllViews()` so lowering collapse/minimap line thresholds immediately decorates previously undecorated short blocks in open Reading views.
+- Fixed hover preview (`CodeLens`) using stale initial pointer coordinates when the mouse moves during the 400 ms delay, and skipped rebuilding preview rows when hovering within the same line.
+
 ## [1.0.2] - 2026-11-13
 
 ### Added

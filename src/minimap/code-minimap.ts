@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { WheelSteps } from "../platform/wheel-steps";
 import { CodeLens } from "../preview/code-lens";
+import { collectCodeSymbols, EMPTY_SYMBOLS, type CodeSymbol, type CodeSymbolKind } from "../render/code-symbols";
 import { EMPTY_MARKERS, renderMinimap } from "../render/minimap-renderer";
 import {
 	collectLexicalRuns,
@@ -10,7 +11,7 @@ import {
 	type ColorLookup,
 } from "../render/syntax-colors";
 import { MINIMAP_WIDTH_RANGE, type CodeBlockSettings } from "../settings";
-import { clamp, clientRectOf, computedStyle, maxScrollTop, safeRegex, throttleFrame, type Cancellable } from "../util/helpers";
+import { clamp, clientRectOf, computedStyle, maxScrollTop, throttleFrame, type Cancellable } from "../util/helpers";
 import { withAlpha } from "../util/color";
 import { parseCodeText } from "../util/text";
 import { computeGeometry, docYOfLine, lineAtDocY, type MinimapGeometry } from "./geometry";
@@ -38,6 +39,12 @@ interface ResizeState {
 	startX: number;
 	startWidth: number;
 	lastWidth: number;
+}
+
+interface CodeMetrics {
+	lineHeight: number;
+	color: string;
+	fontFamily: string;
 }
 
 /** 悬停多久后显示代码预览。 */
@@ -72,16 +79,22 @@ export class CodeMinimap {
 	private maxColumns = 1;
 	private representatives = new Int32Array(0);
 	private rowsLinesPerRow = 0;
-	private markers: ReadonlyMap<number, string> = EMPTY_MARKERS;
+	private symbols: readonly CodeSymbol[] = EMPTY_SYMBOLS;
+	private symbolColors: Partial<Record<CodeSymbolKind, string>> | null = null;
 	private lookup: ColorLookup | null = null;
 	private lookupCode: HTMLElement | null = null;
+	private lookupLoaded = false;
 	private geometry: MinimapGeometry;
 	private width = 0;
 	private empty = false;
 	private lensTimer: number | null = null;
+	private lensTargetLine = 0;
+	private lensAnchorY = 0;
 	private drag: DragState | null = null;
 	private resize: ResizeState | null = null;
 	private themeKey = "";
+	private cachedMetrics: CodeMetrics | null = null;
+	private lastDrawKey = "";
 
 	constructor(host: MinimapHost, wrapperEl: HTMLElement, preEl: HTMLElement, codeEl: HTMLElement) {
 		this.host = host;
@@ -91,17 +104,15 @@ export class CodeMinimap {
 		const doc = wrapperEl.ownerDocument;
 		this.ownerWindow = doc.defaultView ?? window;
 
-		this.containerEl = doc.createDiv({ cls: "code-block-auto-collapse__minimap" });
+		this.containerEl = wrapperEl.createDiv({ cls: "code-block-auto-collapse__minimap" });
 		this.containerEl.tabIndex = 0;
 		this.containerEl.setAttribute("role", "scrollbar");
 		this.containerEl.setAttribute("aria-orientation", "vertical");
 		this.containerEl.setAttribute("aria-label", t("minimap.ariaLabel"));
 		this.containerEl.setAttribute("aria-valuemin", "0");
 		this.containerEl.setAttribute("aria-valuemax", "100");
-		this.canvasEl = doc.createEl("canvas", { cls: "code-block-auto-collapse__minimap-canvas" });
-		this.viewportEl = doc.createDiv({ cls: "code-block-auto-collapse__minimap-viewport" });
-		this.containerEl.append(this.canvasEl, this.viewportEl);
-		wrapperEl.appendChild(this.containerEl);
+		this.canvasEl = this.containerEl.createEl("canvas", { cls: "code-block-auto-collapse__minimap-canvas" });
+		this.viewportEl = this.containerEl.createDiv({ cls: "code-block-auto-collapse__minimap-viewport" });
 
 		this.lens = new CodeLens(wrapperEl);
 		this.renderFrame = throttleFrame(() => this.draw(), this.ownerWindow);
@@ -136,28 +147,34 @@ export class CodeMinimap {
 		this.maxColumns = parsed.maxColumns;
 		this.representatives = new Int32Array(0);
 		this.rowsLinesPerRow = 0;
-		this.markers = this.collectMarkers(parsed.lines);
+		this.symbols = this.collectSymbols(parsed.lines);
 		this.lookup = null;
 		this.lookupCode = null;
+		this.lastDrawKey = "";
 	}
 
 	/** 超出可渲染范围时保留区域但画空白。 */
 	setEmpty(value: boolean): void {
+		if (this.empty !== value) this.lastDrawKey = "";
 		this.empty = value;
 	}
 
 	/** 设置变化后重新应用（标记、颜色、尺寸）。 */
 	applySettings(): void {
-		this.markers = this.collectMarkers(this.lines);
+		this.symbols = this.collectSymbols(this.lines);
 		this.lookup = null;
 		this.lookupCode = null;
+		this.lastDrawKey = "";
 		this.update();
 	}
 
-	/** 主题变化后丢弃颜色缓存。 */
+	/** 主题变化后丢弃颜色与样式缓存。 */
 	refreshColors(): void {
+		this.cachedMetrics = null;
+		this.symbolColors = null;
 		this.lookup = null;
 		this.lookupCode = null;
+		this.lastDrawKey = "";
 		this.scheduleRender();
 	}
 
@@ -171,6 +188,8 @@ export class CodeMinimap {
 		this.hideLens();
 		this.ownerWindow = win;
 		this.renderFrame = throttleFrame(() => this.draw(), win);
+		this.cachedMetrics = null;
+		this.lastDrawKey = "";
 		this.refreshColors();
 		this.update();
 	}
@@ -185,13 +204,7 @@ export class CodeMinimap {
 	update(): void {
 		if (!this.containerEl.isConnected) return;
 		const settings = this.host.settings;
-		const style = computedStyle(this.codeEl);
-		const fontSize = Number.parseFloat(style.fontSize);
-		const parsedLineHeight = Number.parseFloat(style.lineHeight);
-		const lineHeight =
-			Number.isFinite(parsedLineHeight) && parsedLineHeight > 0
-				? parsedLineHeight
-				: (Number.isFinite(fontSize) ? fontSize * 1.5 : 21);
+		const { lineHeight } = this.readCodeMetrics();
 		const collapsed = this.host.isCollapsed();
 		const blockHeight = Math.max(lineHeight, this.preEl.scrollHeight);
 		const blockRect = this.preEl.getBoundingClientRect();
@@ -319,43 +332,67 @@ export class CodeMinimap {
 		this.containerEl.setAttribute("aria-valuenow", String(Math.round(clamp(progress, 0, 1) * 100)));
 	}
 
-	private collectMarkers(lines: readonly string[]): ReadonlyMap<number, string> {
+	private collectSymbols(lines: readonly string[]): readonly CodeSymbol[] {
 		const settings = this.host.settings;
-		if (!settings.enableMarkers) return EMPTY_MARKERS;
-		const pattern = safeRegex(settings.markerRegex);
-		if (!pattern) return EMPTY_MARKERS;
-		const markers = new Map<number, string>();
-		for (let index = 0; index < lines.length; index++) {
-			const line = lines[index];
-			if (line.trim().length === 0) continue;
-			pattern.lastIndex = 0;
-			if (pattern.test(line)) markers.set(index, line.trim());
-		}
-		return markers.size > 0 ? markers : EMPTY_MARKERS;
+		return collectCodeSymbols(lines, {
+			enableMarkers: settings.enableMarkers,
+			markerRegex: settings.markerRegex,
+			showClassLabels: settings.showClassLabels,
+			showFunctionLabels: settings.showFunctionLabels,
+		});
+	}
+
+	private resolveSymbolColors(fallbackColor: string): Partial<Record<CodeSymbolKind, string>> {
+		if (this.symbolColors) return this.symbolColors;
+		const palette = readPalette(this.codeEl, fallbackColor);
+		this.symbolColors = {
+			class: palette.keyword !== fallbackColor ? palette.keyword : "#61afef",
+			function: palette.function !== fallbackColor ? palette.function : palette.string,
+			marker: palette.number !== fallbackColor ? palette.number : palette.keyword,
+		};
+		return this.symbolColors;
+	}
+
+	private readCodeMetrics(): CodeMetrics {
+		if (this.cachedMetrics) return this.cachedMetrics;
+		const style = computedStyle(this.codeEl);
+		const fontSize = Number.parseFloat(style.fontSize);
+		const parsedLineHeight = Number.parseFloat(style.lineHeight);
+		const lineHeight =
+			Number.isFinite(parsedLineHeight) && parsedLineHeight > 0
+				? parsedLineHeight
+				: (Number.isFinite(fontSize) ? fontSize * 1.5 : 21);
+		this.cachedMetrics = {
+			lineHeight,
+			color: style.color || "#888888",
+			fontFamily: style.fontFamily,
+		};
+		return this.cachedMetrics;
 	}
 
 	private createLookup(settings: CodeBlockSettings): ColorLookup {
-		const textColor = computedStyle(this.codeEl).color || "#888888";
-		const palette = readPalette(this.codeEl, textColor);
+		const textColor = this.readCodeMetrics().color;
 		if (settings.syntaxHighlight) {
 			const runs = collectTokenRuns(this.codeEl);
-			if (runs) return createColorLookup(runs, palette.text);
+			if (runs) return createColorLookup(runs, textColor);
 		}
+		// 仅在退回词法配色时才扫描 span / 主题变量构建调色板
+		const palette = readPalette(this.codeEl, textColor);
 		return createColorLookup(collectLexicalRuns(this.lines, this.lineOffsets, palette), palette.text);
 	}
 
 	private draw(): void {
 		if (!this.containerEl.isConnected) return;
 		const settings = this.host.settings;
-		if (this.lookup === null || this.lookupCode !== this.codeEl) {
-			this.lookup = this.createLookup(settings);
-			this.lookupCode = this.codeEl;
-		}
 		const geometry = this.geometry;
 		// 网格列可能因为窄窗口收窄，以实际渲染尺寸为准
 		const width = this.canvasEl.clientWidth || this.width || this.containerEl.clientWidth;
 		const height = this.canvasEl.clientHeight || geometry.canvasHeight;
+		const dpr = this.ownerWindow.devicePixelRatio || 1;
 		if (this.empty || geometry.lineCount === 0) {
+			const emptyKey = `empty|${width}|${height}|${dpr}`;
+			if (emptyKey === this.lastDrawKey) return;
+			this.lastDrawKey = emptyKey;
 			const context = this.canvasEl.getContext("2d");
 			if (context) {
 				context.setTransform(1, 0, 0, 1, 0, 0);
@@ -363,24 +400,60 @@ export class CodeMinimap {
 			}
 			return;
 		}
-		const style = computedStyle(this.codeEl);
-		const fallbackColor = style.color || "#888888";
+		const metrics = this.readCodeMetrics();
+		const fallbackColor = metrics.color;
+		const markerFontSize = clamp(settings.markerScale * 3, 6, 16);
+		const drawKey = [
+			width,
+			height,
+			dpr,
+			geometry.windowStart,
+			geometry.rowPitch,
+			geometry.linesPerRow,
+			geometry.canvasHeight,
+			geometry.lineCount,
+			settings.renderStyle,
+			settings.syntaxHighlight ? 1 : 0,
+			settings.enableMarkers ? 1 : 0,
+			settings.showClassLabels ? 1 : 0,
+			settings.showFunctionLabels ? 1 : 0,
+			settings.showSymbolDescriptions ? 1 : 0,
+			this.symbols.length,
+			markerFontSize,
+			fallbackColor,
+			metrics.fontFamily,
+		].join("|");
+		const isCodeLoaded = this.codeEl.classList.contains("is-loaded");
+		if (isCodeLoaded && !this.lookupLoaded) {
+			this.lookup = null;
+			this.lastDrawKey = "";
+		}
+		if (drawKey === this.lastDrawKey) return;
+		if (this.lookup === null || this.lookupCode !== this.codeEl) {
+			this.lookup = this.createLookup(settings);
+			this.lookupCode = this.codeEl;
+			this.lookupLoaded = isCodeLoaded;
+		}
+		this.lastDrawKey = drawKey;
 		renderMinimap(this.canvasEl, {
 			geometry,
 			lines: this.lines,
 			lineOffsets: this.lineOffsets,
 			representatives: this.representatives,
-			markers: this.markers,
+			markers: EMPTY_MARKERS,
+			symbols: this.symbols,
+			showDescriptions: settings.showSymbolDescriptions,
+			symbolColors: this.symbols.length > 0 ? this.resolveSymbolColors(fallbackColor) : undefined,
 			maxColumns: this.maxColumns,
 			style: settings.renderStyle,
 			width,
 			height,
-			dpr: this.ownerWindow.devicePixelRatio || 1,
+			dpr,
 			lookup: this.lookup ?? createColorLookup(EMPTY_MARKERS_RUNS, fallbackColor),
-			markerFontSize: clamp(settings.markerScale * 3, 6, 16),
+			markerFontSize,
 			markerBandColor: withAlpha(fallbackColor, 0.18),
 			markerTextColor: fallbackColor,
-			markerFontFamily: style.fontFamily,
+			markerFontFamily: metrics.fontFamily,
 		});
 	}
 
@@ -545,15 +618,17 @@ export class CodeMinimap {
 			return;
 		}
 		const line = lineAtDocY(this.ratioAt(y) * this.geometry.documentHeight, this.geometry);
+		this.lensTargetLine = line;
+		this.lensAnchorY = event.clientY;
 		if (this.lens.isVisible()) {
 			this.lens.show(this.lines, line, event.clientY);
 			return;
 		}
 		if (this.lensTimer !== null) return;
-		// 首次悬停延迟显示，避免鼠标扫过时闪烁
+		// 首次悬停延迟显示，避免鼠标扫过时闪烁；触发时使用最新指针位置
 		this.lensTimer = this.ownerWindow.setTimeout(() => {
 			this.lensTimer = null;
-			this.lens.show(this.lines, line, event.clientY);
+			this.lens.show(this.lines, this.lensTargetLine, this.lensAnchorY);
 		}, LENS_DELAY);
 	}
 

@@ -11,9 +11,35 @@ import { getLanguage } from "obsidian";
 const en = {
 	// 代码块上的按钮
 	"block.expand": "Expand code",
+	"block.expandWithLines": "Expand code ({count} lines)",
 	"block.collapse": "Collapse code",
 	"block.expandAria": "Expand all code",
 	"block.collapseAria": "Collapse code",
+	"block.focusView": "CodeGlance view",
+	"block.focusViewAria": "Open full-height CodeGlance code inspector",
+
+	// IDEA 聚焦代码视图
+	"focus.lines": "{count} lines",
+	"focus.plain": "Plain text",
+	"focus.searchPlaceholder": "Search in code...",
+	"focus.searchMatches": "{current}/{total}",
+	"focus.searchNoMatch": "No matches",
+	"focus.outline": "Structure",
+	"focus.outlineAll": "All",
+	"focus.outlineClass": "Classes",
+	"focus.outlineMarker": "Marks",
+	"focus.outlineFunction": "Functions",
+	"focus.outlineEmpty": "No classes, marks, or functions detected.",
+	"focus.docSummary": "Func",
+	"focus.docParams": "Args",
+	"focus.docReturns": "Ret",
+	"focus.docNone": "None",
+	"focus.wrap": "Wrap",
+	"focus.modeFit": "Fit",
+	"focus.modeProportional": "Proportional",
+	"focus.copy": "Copy",
+	"focus.copied": "Copied",
+	"focus.close": "Close",
 
 	// 缩略图无障碍
 	"minimap.ariaLabel": "Code navigation minimap",
@@ -81,6 +107,12 @@ const en = {
 	"rendering.heading": "Rendering",
 	"rendering.syntaxHighlight.name": "Syntax highlighting",
 	"rendering.syntaxHighlight.desc": "Draw the minimap with the reading view's syntax colors.",
+	"rendering.showClassLabels.name": "Class labels in minimap",
+	"rendering.showClassLabels.desc": "Highlight class, interface, struct, and enum declarations with readable labels in the minimap.",
+	"rendering.showFunctionLabels.name": "Function labels in minimap",
+	"rendering.showFunctionLabels.desc": "Also label function and method declarations in the minimap.",
+	"rendering.showSymbolDescriptions.name": "Comment descriptions in minimap",
+	"rendering.showSymbolDescriptions.desc": "Show Google-style doc comment summaries beneath class and function labels.",
 	"rendering.enableMarkers.name": "Render markers",
 	"rendering.enableMarkers.desc": "Draw marker labels such as MARK and region in the minimap.",
 	"rendering.markerRegex.name": "Marker pattern",
@@ -98,9 +130,34 @@ export type MessageKey = keyof typeof en;
 
 const zh: Record<MessageKey, string> = {
 	"block.expand": "展开代码",
+	"block.expandWithLines": "展开代码（{count} 行）",
 	"block.collapse": "收起代码",
 	"block.expandAria": "展开全部代码",
 	"block.collapseAria": "收起代码",
+	"block.focusView": "CodeGlance 视图",
+	"block.focusViewAria": "打开 IDEA 风格全高代码与缩略图视图",
+
+	"focus.lines": "{count} 行",
+	"focus.plain": "纯文本",
+	"focus.searchPlaceholder": "在代码块内搜索...",
+	"focus.searchMatches": "{current}/{total}",
+	"focus.searchNoMatch": "无匹配",
+	"focus.outline": "结构大纲",
+	"focus.outlineAll": "全部",
+	"focus.outlineClass": "类",
+	"focus.outlineMarker": "标记",
+	"focus.outlineFunction": "函数",
+	"focus.outlineEmpty": "未识别到类、标记或函数结构。",
+	"focus.docSummary": "功能",
+	"focus.docParams": "参数",
+	"focus.docReturns": "返回",
+	"focus.docNone": "无",
+	"focus.wrap": "自动换行",
+	"focus.modeFit": "适配全高",
+	"focus.modeProportional": "等比视图",
+	"focus.copy": "复制代码",
+	"focus.copied": "已复制",
+	"focus.close": "关闭",
 
 	"minimap.ariaLabel": "代码导航缩略图",
 
@@ -162,6 +219,12 @@ const zh: Record<MessageKey, string> = {
 	"rendering.heading": "渲染",
 	"rendering.syntaxHighlight.name": "语法高亮",
 	"rendering.syntaxHighlight.desc": "使用阅读视图的语法颜色绘制缩略图。",
+	"rendering.showClassLabels.name": "缩略图显示类标签",
+	"rendering.showClassLabels.desc": "在缩略图中按 class、interface、struct、enum 分类并标注名称，方便快速识别代码结构。",
+	"rendering.showFunctionLabels.name": "缩略图显示函数标签",
+	"rendering.showFunctionLabels.desc": "在缩略图中额外标注函数与方法名称。",
+	"rendering.showSymbolDescriptions.name": "缩略图显示注释描述",
+	"rendering.showSymbolDescriptions.desc": "在类与函数标签下方显示 Google 风格注释摘要，方便快速理解用途。",
 	"rendering.enableMarkers.name": "渲染标记",
 	"rendering.enableMarkers.desc": "在缩略图中渲染 MARK、region 等标记文本。",
 	"rendering.markerRegex.name": "标记正则",
@@ -186,4 +249,11 @@ function dictionary(): Record<MessageKey, string> {
 /** 取当前界面语言下的一条文案。 */
 export function t(key: MessageKey): string {
 	return dictionary()[key];
+}
+
+/** 取带占位符替换的文案。 */
+export function tf(key: MessageKey, params: Record<string, string | number>): string {
+	return dictionary()[key].replace(/\{(\w+)\}/g, (match, name: string) =>
+		Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+	);
 }

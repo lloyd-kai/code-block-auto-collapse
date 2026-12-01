@@ -22,6 +22,8 @@ writeFileSync(
 		`export * from ${JSON.stringify(srcPath("../src/minimap/geometry.ts"))};`,
 		`export * from ${JSON.stringify(srcPath("../src/util/text.ts"))};`,
 		`export * from ${JSON.stringify(srcPath("../src/render/character-weights.ts"))};`,
+		`export * from ${JSON.stringify(srcPath("../src/render/code-symbols.ts"))};`,
+		`export * from ${JSON.stringify(srcPath("../src/editor/fenced-blocks.ts"))};`,
 	].join("\n"),
 	"utf8"
 );
@@ -132,6 +134,108 @@ near("'a' 上半权重", mod.topWeight(97), 0.2439, 1e-4);
 near("'g' 下半权重", mod.bottomWeight(103), 0.9927, 1e-4);
 near("表外字符兜底", mod.topWeight(20013), mod.DEFAULT_WEIGHT);
 near("空格兜底", mod.bottomWeight(32), mod.DEFAULT_WEIGHT);
+
+/* ---------- 围栏代码块解析（Live Preview） ---------- */
+const makeDoc = (source) => {
+	const rawLines = source.split("\n");
+	let offset = 0;
+	const entries = rawLines.map((text) => {
+		const from = offset;
+		const to = from + text.length;
+		offset = to + 1;
+		return { from, to, text };
+	});
+	return { lines: entries.length, line: (n) => entries[n - 1] };
+};
+const sampleMd = [
+	"---",
+	"title: demo",
+	"---",
+	"",
+	"```ts",
+	"const a = 1;",
+	"const b = 2;",
+	"```",
+	"",
+	"```mermaid",
+	"graph TD;",
+	"  A-->B;",
+	"```",
+	"",
+	"~~~py",
+	"print(1)",
+	"print(2)",
+	"print(3)",
+	"~~~",
+	"",
+	"```js",
+	"// unclosed fence must be ignored",
+].join("\n");
+const sampleDoc = makeDoc(sampleMd);
+const fenced = mod.parseFencedCodeBlocks(sampleDoc);
+check("解析已闭合围栏并跳过 frontmatter/mermaid/未闭合块", fenced.length === 2, `实际 ${fenced.length}`);
+check("第一个围栏为 2 行 ts", fenced[0]?.language === "ts" && fenced[0]?.lineCount === 2);
+check("第二个围栏为 3 行 py", fenced[1]?.language === "py" && fenced[1]?.lineCount === 3);
+check("正文抽取正确", mod.extractBlockLines(sampleDoc, fenced[0]) === "const a = 1;\nconst b = 2;");
+
+/* ---------- 多语言符号分类（Class / Function / MARK + Google 风格注释描述） ---------- */
+const symbolLines = [
+	"// MARK: - Core Services",
+	"/**",
+	" * 管理订单创建与账本校验。",
+	" *",
+	" * @param id 订单号",
+	" */",
+	"@Injectable()",
+	"export class OrderService {",
+	"  /**",
+	"   * 异步创建订单并落库",
+	"   * @param id 订单号",
+	"   * @returns 创建后的订单金额",
+	"   */",
+	"  public async createOrder(id: string): Promise<number> {",
+	"    if (id.length > 0) return 1;",
+	"    return 0;",
+	"  }",
+	"}",
+	"/// 支付网关统一抽象接口",
+	"interface PaymentGateway {",
+	"  readonly provider: string;",
+	"}",
+	"class PythonWorker:",
+	'    """后台异步任务调度器。',
+	"",
+	"    Attributes:",
+	"        queue: 待执行任务队列",
+	'    """',
+	"    def run_task(self, job_id: int) -> bool:",
+	'        """执行单个队列任务。',
+	"",
+	"        Args:",
+	"            job_id: 任务编号。",
+	"",
+	"        Returns:",
+	"            执行是否成功。",
+	'        """',
+	"        return True",
+	"// 用户持久层结构体",
+	"type UserRecord struct {",
+	"func (u *UserRecord) Save() {}",
+];
+const symbols = mod.collectCodeSymbols(symbolLines, {
+	enableMarkers: true,
+	markerRegex: "\\bMARK:(?: -)?(?=\\s|$)|#?region\\b",
+	showClassLabels: true,
+	showFunctionLabels: true,
+});
+check("提取 MARK + 4 个类/结构体 + 3 个函数且不误判 if", symbols.length === 8, `实际 ${symbols.length}`);
+check("第一条为 MARK 且清理前缀", symbols[0]?.kind === "marker" && symbols[0]?.name === "Core Services");
+check("识别 TS class 及其 JSDoc 描述与参数（越过装饰器）", symbols[1]?.kind === "class" && symbols[1]?.name === "OrderService" && symbols[1]?.doc.summary === "管理订单创建与账本校验。" && symbols[1]?.doc.params.includes("id"));
+check("识别 TS 方法 JSDoc 功能/参数/返回值三段", symbols[2]?.kind === "function" && symbols[2]?.doc.summary === "异步创建订单并落库" && symbols[2]?.doc.params.includes("id: 订单号") && symbols[2]?.doc.returns.includes("创建后的订单金额"));
+check("识别 TS interface 及 /// 注释与属性兜底", symbols[3]?.kind === "class" && symbols[3]?.badge === "interface" && symbols[3]?.doc.summary === "支付网关统一抽象接口" && symbols[3]?.doc.params.includes("provider: string"));
+check("识别 Python Google docstring 功能与 Attributes", symbols[4]?.name === "PythonWorker" && symbols[4]?.doc.summary === "后台异步任务调度器。" && symbols[4]?.doc.params.includes("queue: 待执行任务队列"));
+check("识别 Python 函数 Google docstring 功能/Args/Returns", symbols[5]?.kind === "function" && symbols[5]?.doc.summary === "执行单个队列任务。" && symbols[5]?.doc.params.includes("job_id: 任务编号") && symbols[5]?.doc.returns.includes("执行是否成功"));
+check("识别 Go struct 注释及方法", symbols[6]?.name === "UserRecord" && symbols[6]?.description === "用户持久层结构体" && symbols[7]?.name === "Save");
 
 rmSync(tempDir, { recursive: true, force: true });
 console.log(`冒烟测试完成：${checks - failures}/${checks} 通过`);

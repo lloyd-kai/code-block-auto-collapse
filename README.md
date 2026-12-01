@@ -2,15 +2,19 @@
 
 **English** · [中文](#中文说明)
 
-**Version 1.0.2** · requires Obsidian **1.13.0** or newer · desktop and mobile
+**Version 0.3.2** (Beta / Pre-release) · requires Obsidian **1.13.0** or newer · macOS-tested
 
-A long fenced code block can swallow a whole note. This plugin keeps code blocks compact in Reading view and gives the very long ones a real code minimap, so you can still see the shape of the code and jump around it without scrolling past hundreds of lines.
+> **Development Status (Beta / Non-final Release)**
+>
+> This plugin is currently in **active development** (all pre-release versions start with `0`, e.g. `0.3.2`). Loading speed on very large code blocks and compatibility across third-party themes and plugins are still being improved. **So far this build has only been tested on macOS desktop**; Windows, Linux, and mobile have not yet been fully verified on physical devices.
+
+A long fenced code block can swallow a whole note. Inspired by JetBrains IDEA's [CodeGlance](https://github.com/vektah/CodeGlance) / [CodeGlance Pro](https://github.com/Nasller/CodeGlancePro), this plugin keeps code blocks compact in both **Reading view** and **Live Preview**, gives long blocks a syntax-colored minimap with class/comment labels, and provides a full-height **CodeGlance view** inspector.
 
 ## What it does
 
-**Collapse.** Code blocks with four or more lines are collapsed automatically. Move the pointer over a block and the toggle appears: **Expand code** to show the whole block, **Collapse code** to fold it again. Clicking anywhere on a collapsed block also expands it, and the toggle stays reachable with the keyboard.
+**Collapse (Reading view & Live Preview).** Code blocks with four or more lines collapse automatically and show their total line count on the expand button (for example, **Expand code (160 lines)**). In Live Preview, moving the cursor (including Vim navigation) into a block automatically expands it for editing without touching your Markdown source.
 
-**Minimap.** Code blocks with more than 100 lines get a navigation minimap next to the code. It is drawn on a canvas with the theme's syntax colors, a viewport rectangle for the visible region, and MARK/region labels. You can:
+**Minimap with class & Google-style doc labels.** Code blocks with more than 100 lines get a navigation minimap drawn with your active theme's syntax colors, class/interface/struct/enum classification labels, Google-style doc comment summaries, and MARK/region labels. You can:
 
 - click the minimap to jump to that position,
 - drag the viewport rectangle to scroll precisely,
@@ -19,7 +23,7 @@ A long fenced code block can swallow a whole note. This plugin keeps code blocks
 - scroll the document with the wheel as usual,
 - focus the minimap and use `↑` `↓` `PageUp` `PageDown` `Home` `End`.
 
-The minimap stays usable while a block is collapsed: it shrinks to the preview height, and clicking it expands the block and jumps to that line.
+**IDEA-style CodeGlance view.** Click **CodeGlance view** on any code block to open a full-height code inspector so the minimap is no longer limited to the collapsed block's height. It includes a collapsible left structure outline (shows badge + name by default; click any `class` / `interface` / `fn` to expand a 3-line `Func / Args / Ret` card), a virtualized code reader, in-block search (`Cmd/Ctrl+F`) with minimap match ticks, and a full-height minimap on the right.
 
 ## How the minimap renders
 
@@ -42,7 +46,7 @@ The interface follows Obsidian's own language: it is English by default and swit
 | Minimap | minimum/maximum lines, keep empty area out of range, pixels per line, height mode, render style, alignment, width, lock width, auto-shrink |
 | Viewport | viewport color, border color, border width |
 | Interaction | click behavior (code position / mouse position), jump on, scroll only, hover preview, wheel moves preview |
-| Rendering | syntax highlighting, markers, marker pattern, marker font scale |
+| Rendering | syntax highlighting, class labels, function labels, comment descriptions, markers, marker pattern, marker font scale |
 
 ## Styling
 
@@ -75,7 +79,7 @@ Everything else is drawn from Obsidian's own variables — `--text-normal`, `--b
 
 ### From GitHub Releases
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/lloyd-kai/code-block-auto-collapse/releases/latest).
+1. Download `main.js`, `manifest.json`, and `styles.css` from [GitHub Releases](https://github.com/lloyd-kai/code-block-auto-collapse/releases) (look for the latest `0.x.y` Beta / Pre-release).
 2. Place the three files in `<vault>/.obsidian/plugins/code-block-auto-collapse/`. Create the folder if needed.
 3. Enable **Code Block Auto Collapse** in Obsidian's community plugins settings.
 
@@ -142,6 +146,7 @@ code-block-auto-collapse-<version>.zip  Release archive
 - `npm run build` runs `tsc --noEmit` first, then bundles with esbuild.
 - `npm test` runs pure-logic smoke tests plus DOM lifecycle, input and local-install regressions. The DOM suite runs in Node with Happy DOM; it does not launch Obsidian.
 - `npm run lint` runs the official [`eslint-plugin-obsidianmd`](https://github.com/obsidianmd/eslint-plugin) rule set, which is what Obsidian's reviewers check against. It currently reports **zero errors and zero warnings**.
+- `npm run bump -- <x.y.z>` syncs the version number across `manifest.json`, `package.json`, `package-lock.json`, `versions.json`, and both halves of `README.md` (pass `--reset-versions` to reset `versions.json`).
 - `npm run release` builds, syncs `release/code-block-auto-collapse/`, and packs `code-block-auto-collapse-<version>.zip` from the same in-memory artifacts — so the three can never drift apart.
 - `npm run validate` checks the submission requirements mechanically: manifest field constraints, version agreement across `manifest.json` / `package.json` / `versions.json` / the ZIP name, and that the root `main.js`, the `release/` copy, and the copy inside the ZIP are byte-identical. It also enforces the rules the community directory scanner applies — `main.js` must not be tracked by Git, the README must carry a disclosures section, and `package.json` must expose a build script the scanner can find.
 - `npm run preflight` runs `lint` → `test` → `release` → `validate` in one go. This is the command to run before every release.
@@ -170,7 +175,7 @@ The version comes from `manifest.json`; `package.json` and `versions.json` shoul
 
 ### Publishing to the community directory
 
-Install the current version from [GitHub Releases](https://github.com/lloyd-kai/code-block-auto-collapse/releases/latest) using the manual installation steps above.
+Install the current Beta pre-release from [GitHub Releases](https://github.com/lloyd-kai/code-block-auto-collapse/releases) using the manual installation steps above.
 
 Maintainers submit the plugin through the [Obsidian community directory](https://community.obsidian.md). The repository's default branch must point to a version with a matching published GitHub Release. See the [maintainer checklist](CONTRIBUTING.md#publishing-to-the-community-directory) and Obsidian's [submission guide](https://docs.obsidian.md/Plugins/Releasing/Submit%20your%20plugin).
 
@@ -197,7 +202,7 @@ Obsidian's [developer policies](https://docs.obsidian.md/community-directory/dev
 | Node.js or Electron APIs | None, so `isDesktopOnly` is `false` and the plugin runs on mobile. |
 | Obfuscated or minified-only source | None. `main.js` is a standard esbuild bundle built from the `src/` tree in this repository — minified, but not obfuscated, and reproducible from the published source. |
 
-**What the plugin does touch.** It only decorates the DOM that Obsidian has already rendered in Reading view. It never writes to your Markdown files, and it never modifies your vault. Removing the plugin leaves every note byte-for-byte unchanged.
+**What the plugin does touch.** It only decorates Reading view DOM and Live Preview editor decorations (plus an on-demand modal inspector). It never writes to your Markdown files, and it never modifies your vault. Removing the plugin leaves every note byte-for-byte unchanged.
 
 **Third-party code.** No third-party runtime code is bundled — the released `main.js` contains only this project's source plus the Obsidian API it is linked against. The upstream [CodeGlance Pro](https://github.com/Nasller/CodeGlancePro) repository is a reference for the minimap rendering algorithm only; it is not part of this project and is not distributed with it.
 
@@ -217,15 +222,19 @@ MIT — see [LICENSE](LICENSE).
 
 [English](#code-block-auto-collapse) · **中文**
 
-**版本 1.0.2** · 需要 Obsidian **1.13.0** 或更高 · 桌面端与移动端
+**版本 0.3.2**（Beta / 非正式开发版）· 需要 Obsidian **1.13.0** 或更高 · 目前仅完成 macOS 端实测
 
-一段长代码会把整篇笔记挤没。这个插件让代码块在阅读视图里保持紧凑，并为特别长的代码块配一个真正的代码缩略图 —— 你既能一眼看出代码的形状，也能直接跳转，不用滚过几百行样板代码。
+> **开发阶段说明（非正式版 / Pre-release）**
+>
+> 本项目目前处于**持续开发阶段**（正式定版前所有版本号均以 `0` 开头，例如 `0.3.2`）。目前在**超大代码块加载速度**以及**多主题/多插件适配**方面仍有待持续改进，且**仅在 macOS 桌面端完成了真机实测**（Windows、Linux 与移动端尚未完成全面实测）。欢迎试用并提交 Issue 反馈！
+
+一段长代码会把整篇笔记挤没。本插件参考 JetBrains IDEA 的 [CodeGlance](https://github.com/vektah/CodeGlance) / [CodeGlance Pro](https://github.com/Nasller/CodeGlancePro)，在 Obsidian 的**阅读视图**与**实时预览（Live Preview）**中自动折叠长代码块，提供带类分类与 Google 风格注释描述的语法配色缩略图，并内置独立全高 **CodeGlance 视图**。
 
 ## 它做什么
 
-**折叠。** 四行及以上的代码块会自动折叠。鼠标移到代码块上会出现切换按钮：**展开代码** 显示全部内容，**收起代码** 再次折叠。点击折叠块的任意位置也能展开，按钮同时支持键盘操作。
+**自动折叠（阅读视图 & 实时预览）。** 四行及以上的代码块默认自动折叠，展开按钮会标注总行数（如 **展开代码（160 行）**）。在实时预览中，光标或 Vim 移动进入代码块时自动展开，不改写 Markdown 原文。
 
-**缩略图。** 超过 100 行的代码块会在旁边生成一条导航缩略图。它用 canvas 绘制，采用主题的语法高亮配色，带一个标示可见区域的视窗矩形，以及 MARK/region 标记。你可以：
+**带类分类与注释描述的缩略图。** 超过 100 行的代码块会在旁侧生成语法配色缩略图，支持按 `class` / `interface` / `struct` / `enum` / `function` 分类标注名称与 Google 风格注释摘要，并支持 MARK/region 标记。你可以：
 
 - 点击缩略图跳到对应位置；
 - 拖拽视窗矩形精确滚动；
@@ -234,7 +243,7 @@ MIT — see [LICENSE](LICENSE).
 - 照常用滚轮滚动文档；
 - 聚焦缩略图后用 `↑` `↓` `PageUp` `PageDown` `Home` `End` 导航。
 
-代码块折叠时缩略图依然可用：它会缩到预览高度，点击它会先展开代码块再跳到那一行。
+**IDEA 风格全高 CodeGlance 视图。** 点击代码块上的 **CodeGlance 视图** 即可打开全高代码浏览器，摆脱折叠块高度对缩略图尺寸的限制：左侧为结构大纲（默认只显示类别 + 名称，点击任意项展开 `功能 / 参数 / 返回` 三行精简卡片），中间为虚拟滚动高亮代码区（支持 `Cmd/Ctrl + F` 框内搜索），右侧为全高 CodeGlance 缩略图。
 
 ## 缩略图是怎么画出来的
 
@@ -257,7 +266,7 @@ MIT — see [LICENSE](LICENSE).
 | 缩略图 | 最小/最大行数、排除空白区、每行像素、高度模式、渲染风格、对齐方式、宽度、锁定宽度、自动收窄 |
 | 视窗 | 视窗颜色、边框颜色、边框宽度 |
 | 交互 | 点击行为（按代码位置/按鼠标位置）、跳转时机、仅滚动、悬停预览、滚轮移动预览 |
-| 渲染 | 语法高亮、标记、标记模式、标记字号缩放 |
+| 渲染 | 语法高亮、类标签、函数标签、注释描述、标记、标记模式、标记字号缩放 |
 
 ## 自定义样式
 
@@ -290,7 +299,7 @@ MIT — see [LICENSE](LICENSE).
 
 ### 从 GitHub Release 安装
 
-1. 从[最新发布页](https://github.com/lloyd-kai/code-block-auto-collapse/releases/latest)下载 `main.js`、`manifest.json` 和 `styles.css`。
+1. 从 [GitHub Releases](https://github.com/lloyd-kai/code-block-auto-collapse/releases) 下载最新 `0.x.y` Beta / Pre-release 的 `main.js`、`manifest.json` 和 `styles.css`。
 2. 将三个文件放到 `<vault>/.obsidian/plugins/code-block-auto-collapse/`，目录不存在时先创建。
 3. 在 Obsidian 的第三方插件设置中启用 **Code Block Auto Collapse**。
 
@@ -325,6 +334,7 @@ npm run install:local -- --vault "/Users/you/Documents/我的笔记库"
 - `npm run build` —— `tsc --noEmit` 类型检查 + esbuild 打包。
 - `npm test` —— 纯逻辑冒烟测试，加上在 Node / Happy DOM 中执行的窗口生命周期、输入交互与本地安装回归；不启动 Obsidian。
 - `npm run lint` —— 官方 [`eslint-plugin-obsidianmd`](https://github.com/obsidianmd/eslint-plugin) 规则集，也就是 Obsidian 审阅人比对的那套。当前 **0 error、0 warning**。
+- `npm run bump -- <x.y.z>` —— 一键把版本号同步到 `manifest.json`、`package.json`、`package-lock.json`、`versions.json` 和中英双语 `README.md`（加 `--reset-versions` 可重置 `versions.json`）。
 - `npm run release` —— 构建 → 同步 `release/` → 打 ZIP，三者取自同一份内存产物。
 - `npm run validate` —— 把上架要求变成机械断言：manifest 字段约束、版本号一致、三份 `main.js` 逐字节相同，以及扫描器会查的几条硬规则（`main.js` 不得被 Git 跟踪、README 必须有披露章节、`package.json` 必须有扫描器认得的构建脚本）。
 - `npm run preflight` —— `lint → test → release → validate`，发版前跑这一条。
@@ -332,7 +342,7 @@ npm run install:local -- --vault "/Users/you/Documents/我的笔记库"
 
 ## 发布与上架
 
-当前版本可从 [GitHub Releases](https://github.com/lloyd-kai/code-block-auto-collapse/releases/latest) 下载，按上方步骤手动安装。
+当前 Beta 非正式版可从 [GitHub Releases](https://github.com/lloyd-kai/code-block-auto-collapse/releases) 下载，按上方步骤手动安装。
 
 维护者通过 [Obsidian 社区目录](https://community.obsidian.md) 提交审核。仓库默认分支的版本需有对应的公开 GitHub Release。具体步骤见[维护者清单](CONTRIBUTING.md#publishing-to-the-community-directory)和 [Obsidian 官方送审指南](https://docs.obsidian.md/Plugins/Releasing/Submit%20your%20plugin)。
 
@@ -355,7 +365,7 @@ Obsidian 的[开发者政策](https://docs.obsidian.md/community-directory/devel
 | Node.js 或 Electron API | 未使用，因此 `isDesktopOnly` 为 `false`，移动端可用。 |
 | 混淆或仅提供压缩代码 | 无。`main.js` 是由本仓库 `src/` 构建出的标准 esbuild 产物 —— 经过压缩但未混淆，可从公开源码复现。 |
 
-**插件实际触碰的东西。** 它只装饰 Obsidian 已在阅读视图中渲染好的 DOM，从不写入你的 Markdown 文件，也不修改 vault。卸载插件后，每篇笔记都保持原样。
+**插件实际触碰的东西。** 它只装饰阅读视图 DOM、提供实时预览编辑器装饰和按需打开的聚焦弹窗，从不写入你的 Markdown 文件，也不修改 vault。卸载插件后，每篇笔记都保持原样。
 
 **第三方代码。** 发布包不含任何第三方运行时代码 —— `main.js` 里只有本项目源码和它链接的 Obsidian API。上游 [CodeGlance Pro](https://github.com/Nasller/CodeGlancePro) 仅作为缩略图渲染算法的参照，不是本项目的一部分，也不随本项目分发。
 

@@ -1,6 +1,6 @@
 {
   "name": "code-block-auto-collapse",
-  "version": "1.0.2",
+  "version": "0.3.2",
   "private": true,
   "scripts": {
     "dev": "esbuild src/main.ts --bundle --external:obsidian --external:@codemirror/* --format=cjs --platform=node --target=es2018 --charset=utf8 --outfile=main.js --sourcemap",
@@ -10,11 +10,14 @@
     "validate": "node tools/validate-submission.mjs",
     "preflight": "npm run lint && npm test && npm run release && npm run validate",
     "weights": "node tools/generate-character-weights.mjs",
+    "bump": "node tools/bump-version.mjs",
     "release": "npm run build && node tools/package-release.mjs",
     "test:platform": "node --test tools/platform-test.mjs tools/install-local-test.mjs",
     "install:local": "npm run build && node tools/install-local.mjs"
   },
   "devDependencies": {
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.38.6",
     "@types/node": "^22.20.3",
     "esbuild": "^0.28.2",
     "eslint": "^10.10.0",

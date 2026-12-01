@@ -1,7 +1,8 @@
-import { t } from "../i18n";
+import { t, tf } from "../i18n";
 import { CodeMinimap, type MinimapHost } from "../minimap/code-minimap";
+import type { CodeFocusRequest } from "../modal/code-focus-modal";
 import type { CodeBlockSettings } from "../settings";
-import { computedStyle } from "../util/helpers";
+import { computedStyle, createDetachedDiv } from "../util/helpers";
 import { countLines } from "../util/text";
 
 /** 视图向插件请求的能力。 */
@@ -10,6 +11,8 @@ export interface CodeBlockHost {
 	getScrollContainer(element: HTMLElement): HTMLElement;
 	/** 调整所有缩略图宽度，persist 为 true 时写入设置。 */
 	requestMinimapWidth(width: number, persist: boolean): void;
+	/** 打开 IDEA 风格全高代码与缩略图聚焦视图。 */
+	openFocusView?(request: CodeFocusRequest): void;
 }
 
 /** 折叠时按钮与遮罩共用的最小行高兜底值。 */
@@ -41,13 +44,14 @@ export class CodeBlockView implements MinimapHost {
 	private readonly code: HTMLElement;
 	private readonly host: CodeBlockHost;
 	private readonly button: HTMLButtonElement;
-	private readonly fade: HTMLElement;
 	private minimap: CodeMinimap | null = null;
 	private collapsed = false;
 	private collapsible: boolean;
 	private previewHeight: number;
 	private lineCount: number;
 	private contentLength: number;
+	private previewMeasuredConnected = false;
+	private cachedScrollContainer: HTMLElement | null = null;
 	/** 上次重读源码文本的时刻（`performance.now()`，未读过的块为 -Infinity）。 */
 	private contentCheckedAt = Number.NEGATIVE_INFINITY;
 
@@ -60,32 +64,51 @@ export class CodeBlockView implements MinimapHost {
 
 		const doc = pre.ownerDocument;
 		const settings = host.settings;
-		// 用 doc.createDiv() 而不是 document.createElement()：元素会落在
-		// 该代码块所属的 document 上，弹出窗口里也能正常工作
-		const wrapper = doc.createDiv({ cls: "code-block-auto-collapse" });
+		// 注意：不能对 Document 调用 doc.createDiv() —— Obsidian 的 Node.prototype.createDiv
+		// 会把 parent 设为 this 并执行 document.appendChild(div)，直接抛出 HierarchyRequestError。
+		// 脱离父节点的包装元素必须用 doc.win.createDiv()（属于对应弹出窗口的 Window），
+		// 挂载到 wrapper 内的子元素再用 wrapper.createEl()/createDiv()。
+		const wrapper = createDetachedDiv(doc, "code-block-auto-collapse");
 		pre.replaceWith(wrapper);
 		wrapper.appendChild(pre);
 		this.wrapper = wrapper;
 
-		this.button = doc.createEl("button", { cls: "code-block-auto-collapse__expand" });
+		const actions = wrapper.createDiv({ cls: "code-block-auto-collapse__actions" });
+		this.button = actions.createEl("button", { cls: "code-block-auto-collapse__expand" });
 		this.button.type = "button";
 		this.button.addEventListener("click", (event) => {
 			event.preventDefault();
 			event.stopPropagation();
 			this.setCollapsed(!this.collapsed);
 		});
-		wrapper.appendChild(this.button);
+
+		if (typeof host.openFocusView === "function") {
+			const focusBtn = actions.createEl("button", {
+				cls: "code-block-auto-collapse__focus",
+				text: t("block.focusView"),
+			});
+			focusBtn.type = "button";
+			focusBtn.setAttribute("aria-label", t("block.focusViewAria"));
+			focusBtn.addEventListener("click", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				this.host.openFocusView?.({
+					text: this.code.textContent ?? "",
+					language: this.detectLanguage(),
+					sourceCodeEl: this.code,
+				});
+			});
+		}
 
 		// 用真实元素代替伪元素，移动端也能点到
-		this.fade = doc.createDiv({ cls: "code-block-auto-collapse__fade" });
-		wrapper.appendChild(this.fade);
+		wrapper.createDiv({ cls: "code-block-auto-collapse__fade" });
 
 		wrapper.addEventListener("click", (event) => {
 			if (!this.collapsed) return;
 			const target = event.target as HTMLElement | null;
-			// 缩略图与按钮有自己的点击语义
+			// 缩略图与操作栏有自己的点击语义
 			if (target?.closest(".code-block-auto-collapse__minimap")) return;
-			if (target === this.button) return;
+			if (target?.closest(".code-block-auto-collapse__actions")) return;
 			const selection = doc.getSelection();
 			if (selection && selection.toString().length > 0) return;
 			this.setCollapsed(false);
@@ -93,6 +116,7 @@ export class CodeBlockView implements MinimapHost {
 
 		this.collapsible = lineCount >= settings.minimumLines;
 		this.previewHeight = this.computePreviewHeight(settings.previewLines);
+		this.previewMeasuredConnected = wrapper.isConnected;
 		wrapper.style.setProperty("--cbac-preview-height", `${this.previewHeight}px`);
 
 		if (this.shouldHaveMinimap(settings)) {
@@ -127,7 +151,23 @@ export class CodeBlockView implements MinimapHost {
 	}
 
 	getScrollContainer(): HTMLElement {
-		return this.host.getScrollContainer(this.wrapper);
+		const cached = this.cachedScrollContainer;
+		const doc = this.wrapper.ownerDocument;
+		if (
+			cached &&
+			cached.isConnected &&
+			cached.ownerDocument === doc &&
+			cached !== doc.scrollingElement &&
+			cached !== doc.documentElement &&
+			cached.contains(this.wrapper) &&
+			cached.scrollHeight > cached.clientHeight
+		) {
+			return cached;
+		}
+		const resolved = this.host.getScrollContainer(this.wrapper);
+		this.cachedScrollContainer =
+			resolved !== doc.scrollingElement && resolved !== doc.documentElement ? resolved : null;
+		return resolved;
 	}
 
 	requestWidth(width: number, persist: boolean): void {
@@ -139,6 +179,15 @@ export class CodeBlockView implements MinimapHost {
 	/** 跟随滚动 / 尺寸变化刷新视窗与画面。 */
 	update(): void {
 		if (!this.wrapper.isConnected) return;
+		// 若构造时节点尚未挂载到 DOM（后处理器常见场景），首次挂载后重测真实行高与主题顶栏 padding
+		if (!this.previewMeasuredConnected) {
+			this.previewMeasuredConnected = true;
+			const nextHeight = this.computePreviewHeight(this.host.settings.previewLines);
+			if (Math.abs(nextHeight - this.previewHeight) > 0.5) {
+				this.previewHeight = nextHeight;
+				this.wrapper.style.setProperty("--cbac-preview-height", `${this.previewHeight}px`);
+			}
+		}
 		// 视口之外的代码块整帧跳过：长文档里绝大多数代码块都不在视口内，
 		// 跳过它们能省掉大量无谓分配。
 		if (this.isFarOffscreen()) return;
@@ -169,12 +218,16 @@ export class CodeBlockView implements MinimapHost {
 		this.minimap?.setContent(text);
 
 		const collapsible = this.lineCount >= this.host.settings.minimumLines;
-		if (collapsible === this.collapsible) return;
+		if (collapsible === this.collapsible) {
+			this.updateButton();
+			return;
+		}
 		this.collapsible = collapsible;
 		// 内容被改到阈值以下时必须复位折叠状态，否则 wrapper 一直挂着
 		// is-collapsed（内容被 CSS 夹住），按钮却显示「收起」，点一下才恢复。
 		// 反向（变长到可折叠）故意不自动收起：不把正在读的内容从用户眼前抽走。
 		if (!collapsible) this.setCollapsed(false);
+		else this.updateButton();
 	}
 
 	/**
@@ -199,22 +252,30 @@ export class CodeBlockView implements MinimapHost {
 		this.minimap?.applySettings();
 	}
 
-	/** 主题变化后刷新颜色。 */
+	/** 主题变化后刷新颜色与预览高度。 */
 	refreshColors(): void {
+		this.previewMeasuredConnected = this.wrapper.isConnected;
+		this.previewHeight = this.computePreviewHeight(this.host.settings.previewLines);
+		this.wrapper.style.setProperty("--cbac-preview-height", `${this.previewHeight}px`);
 		this.minimap?.refreshColors();
 	}
 
 	/** 同一个标签页移入另一个原生窗口后重新绑定帧与计时器。 */
 	refreshWindow(): void {
+		this.cachedScrollContainer = null;
 		this.contentCheckedAt = Number.NEGATIVE_INFINITY;
+		this.previewMeasuredConnected = this.wrapper.isConnected;
+		this.previewHeight = this.computePreviewHeight(this.host.settings.previewLines);
+		this.wrapper.style.setProperty("--cbac-preview-height", `${this.previewHeight}px`);
 		this.minimap?.refreshWindow();
 	}
 
 	/** 卸载或重建前调用，把 DOM 还原成原始的 `<pre>`。 */
 	destroy(): void {
+		this.cachedScrollContainer = null;
 		this.minimap?.destroy();
 		this.minimap = null;
-		if (this.wrapper.isConnected) this.wrapper.replaceWith(this.pre);
+		if (this.wrapper.parentNode) this.wrapper.replaceWith(this.pre);
 	}
 
 	private shouldHaveMinimap(settings: CodeBlockSettings): boolean {
@@ -224,6 +285,7 @@ export class CodeBlockView implements MinimapHost {
 
 	private computePreviewHeight(previewLines: number): number {
 		const style = computedStyle(this.code);
+		const preStyle = computedStyle(this.pre);
 		const fontSize = Number.parseFloat(style.fontSize);
 		const lineHeight = Number.parseFloat(style.lineHeight);
 		const resolved =
@@ -232,8 +294,15 @@ export class CodeBlockView implements MinimapHost {
 				: Number.isFinite(fontSize)
 					? fontSize * 1.5
 					: FALLBACK_LINE_HEIGHT;
+		// 兼容 Phycat 等带顶部装饰栏（padding-top: 38px）的主题：把顶部内边距与边框计入预览高度，
+		// 避免折叠时装饰栏挤占正文预览行数。
+		const paddingTop = Number.parseFloat(preStyle.paddingTop);
+		const borderTop = Number.parseFloat(preStyle.borderTopWidth);
+		const chromeTop =
+			(Number.isFinite(paddingTop) && paddingTop > 0 ? paddingTop : 0) +
+			(Number.isFinite(borderTop) && borderTop > 0 ? borderTop : 0);
 		// 用像素而非 lh 单位：lh 需要 Chromium 109+，旧版 Electron 会让整条声明失效
-		return Math.max(resolved, resolved * previewLines);
+		return Math.round(chromeTop + Math.max(resolved, resolved * previewLines));
 	}
 
 	private setCollapsed(value: boolean): void {
@@ -245,8 +314,19 @@ export class CodeBlockView implements MinimapHost {
 		this.minimap?.update();
 	}
 
+	private detectLanguage(): string {
+		for (const el of [this.code, this.pre]) {
+			const match = /\blanguage-([a-z0-9_+-]+)/i.exec(el.className);
+			if (match) return match[1].toLowerCase();
+		}
+		return "";
+	}
+
 	private updateButton(): void {
-		this.button.textContent = t(this.collapsed ? "block.expand" : "block.collapse");
+		this.button.hidden = !this.collapsible;
+		this.button.textContent = this.collapsed
+			? tf("block.expandWithLines", { count: this.lineCount })
+			: t("block.collapse");
 		this.button.setAttribute("aria-label", t(this.collapsed ? "block.expandAria" : "block.collapseAria"));
 		this.button.setAttribute("aria-expanded", String(!this.collapsed));
 	}

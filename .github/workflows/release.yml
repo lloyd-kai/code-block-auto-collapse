@@ -66,23 +66,40 @@ jobs:
             manifest.json
             styles.css
 
-      - name: Create or update the draft release
+      - name: Create or update the release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           tag="${GITHUB_REF#refs/tags/}"
+          notes_file=".github/RELEASE_NOTES.md"
+          extra_flags=()
+          release_title="$tag"
 
-          # 幂等：重推同一个 tag（上一次跑挂了要重试，或者 tag 被移动过）时，
-          # `gh release create` 会因为同名 Release 已存在而直接失败，把一次
-          # 本来能自愈的重试变成必须人工干预。已存在就覆盖附件，不存在才新建。
-          # --draft：先建草稿，人工补发布说明后再 Publish release。
+          # 0.x.y 为非正式开发版（Beta / Pre-release），直接发布为公开 Pre-release；
+          # 1.x.y 及以上正式版仍先建立草稿，待人工核对后再公开。
+          if [[ "$tag" == 0.* ]]; then
+            release_title="$tag (Beta)"
+            extra_flags+=(--prerelease)
+          else
+            extra_flags+=(--draft)
+          fi
+
+          if [ -f "$notes_file" ]; then
+            extra_flags+=(--notes-file "$notes_file")
+          else
+            extra_flags+=(--generate-notes)
+          fi
+
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag 已存在，改为覆盖三个附件。"
+            echo "Release $tag 已存在，覆盖附件并更新发布说明。"
             gh release upload "$tag" main.js manifest.json styles.css --clobber
+            if [ -f "$notes_file" ]; then
+              gh release edit "$tag" --title "$release_title" --notes-file "$notes_file"
+            fi
           else
             gh release create "$tag" \
-              --title="$tag" \
-              --draft \
+              --title="$release_title" \
+              "${extra_flags[@]}" \
               main.js manifest.json styles.css
           fi
