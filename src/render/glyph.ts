@@ -72,6 +72,14 @@ function fillWeights(style: RenderStyle, charCode: number, count: number): numbe
 	return count;
 }
 
+/** 供像素缓冲直写复用的字符物理行权重表（与 paintGlyph 同源，保证视觉完全一致）。 */
+export const GLYPH_ALPHA_SCALE = ALPHA_SCALE;
+
+export function computeGlyphWeights(style: RenderStyle, charCode: number, count: number): Float64Array {
+	fillWeights(style, charCode, count);
+	return WEIGHT_BUFFER;
+}
+
 /**
  * 画一个字符色块。
  * 调用方负责设置 fillStyle；这里只改 globalAlpha，并在结束时复原。

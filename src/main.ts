@@ -1,6 +1,14 @@
-import { Plugin } from "obsidian";
+import type { EditorView } from "@codemirror/view";
+import { MarkdownRenderChild, Plugin, type MarkdownPostProcessorContext } from "obsidian";
 import { CodeBlockView, type CodeBlockHost } from "./code-blocks/code-block-view";
 import { decorateCodeBlocks } from "./code-blocks/decorator";
+import {
+	createLivePreviewExtension,
+	refreshEditorEffect,
+	resetLivePreviewHost,
+	type LivePreviewHost,
+} from "./editor/live-preview-extension";
+import { CodeFocusModal, type CodeFocusRequest } from "./modal/code-focus-modal";
 import { invalidateColorCache } from "./render/syntax-colors";
 import { WindowContext } from "./platform/window-context";
 import { CodeBlockAutoCollapseSettingTab } from "./settings-tab";
@@ -15,18 +23,29 @@ import { clamp, computedStyle, debounce, noopSchedulable, type Cancellable, type
 /** 设置变化后如何刷新已有代码块。 */
 export type SettingsUpdateMode = "rebuild" | "layout" | "content";
 
+class CodeBlockLifecycleChild extends MarkdownRenderChild {
+	constructor(containerEl: HTMLElement, private readonly cleanup: () => void) {
+		super(containerEl);
+	}
+
+	onunload(): void {
+		this.cleanup();
+	}
+}
+
 /**
  * Code Block Auto Collapse。
  *
- * 阅读视图里折叠长代码块，并为超长代码块提供 CodeGlance 风格的导航缩略图。
- * 插件只改渲染结果，不修改 Markdown 源文件。
+ * 在阅读视图与实时预览（Live Preview）中自动折叠长代码块，并提供 IDEA CodeGlance
+ * 风格的导航缩略图。插件只改渲染与编辑器装饰，不修改 Markdown 源文件。
  */
-export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeBlockHost {
+export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeBlockHost, LivePreviewHost {
 	settings: CodeBlockSettings = { ...DEFAULT_SETTINGS };
 
 	private readonly views = new Set<CodeBlockView>();
 	private readonly windows = new Map<Document, WindowContext>();
 	private readonly viewCleanups = new Map<CodeBlockView, () => void>();
+	private readonly editorViews = new Set<EditorView>();
 	private scheduleSave: Schedulable = noopSchedulable();
 	private scheduleRebuild: Cancellable = noopSchedulable();
 
@@ -38,26 +57,33 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 		}, 400, window);
 		this.scheduleRebuild = debounce(() => this.rebuildAllViews(), 250, window);
 
-		this.registerMarkdownPostProcessor((element) => {
-			this.decorate(element);
-		});
+		// 优先级设为 200（晚于 Obsidian 内置的 copy-code-button 和 priority=100 的 Prism 语法高亮），
+		// 确保包装时尽量直接拿到高亮后的 token span，且绝不干扰内置后处理器。
+		this.registerMarkdownPostProcessor((element, ctx) => {
+			this.decorate(element, ctx);
+		}, 200);
+		if (typeof this.registerEditorExtension === "function") {
+			this.registerEditorExtension(createLivePreviewExtension(this));
+		}
 		this.watchDocument(document);
 
 		this.registerEvent(this.app.workspace.on("css-change", () => this.handleCssChange()));
 		this.registerEvent(this.app.workspace.on("layout-change", () => {
 			for (const context of this.windows.values()) context.scheduleUpdate();
+			this.scanOpenReadingViews();
+		}));
+		this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
+			if (!leaf || leaf.view.getViewType() !== "markdown") return;
+			this.watchDocument(leaf.view.containerEl.ownerDocument);
+			for (const root of leaf.view.containerEl.querySelectorAll<HTMLElement>(".markdown-preview-view")) {
+				this.decorate(root);
+			}
 		}));
 		this.registerEvent(this.app.workspace.on("window-open", (_workspaceWindow, win) => this.watchDocument(win.document)));
 		this.registerEvent(this.app.workspace.on("window-close", (_workspaceWindow, win) => this.unwatchDocument(win.document)));
 		this.app.workspace.onLayoutReady(() => {
-			// 插件热重载时，弹出窗口和阅读视图可能已经存在。
-			this.app.workspace.iterateAllLeaves((leaf) => {
-				if (leaf.view.getViewType() !== "markdown") return;
-				this.watchDocument(leaf.view.containerEl.ownerDocument);
-				for (const root of leaf.view.containerEl.querySelectorAll<HTMLElement>(".markdown-preview-view")) {
-					this.decorate(root);
-				}
-			});
+			// 插件热重载或后启用时，弹出窗口和阅读视图可能已经存在。
+			this.scanOpenReadingViews();
 		});
 
 		this.addSettingTab(new CodeBlockAutoCollapseSettingTab(this.app, this));
@@ -75,6 +101,18 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 		}
 		for (const context of this.windows.values()) context.destroy();
 		this.windows.clear();
+		this.editorViews.clear();
+		resetLivePreviewHost();
+	}
+
+	/* ---------- LivePreviewHost ---------- */
+
+	registerEditorView(view: EditorView): void {
+		this.editorViews.add(view);
+	}
+
+	unregisterEditorView(view: EditorView): void {
+		this.editorViews.delete(view);
 	}
 
 	/* ---------- CodeBlockHost ---------- */
@@ -99,7 +137,12 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 	requestMinimapWidth(width: number, persist: boolean): void {
 		this.settings.minimapWidth = Math.round(clamp(width, MINIMAP_WIDTH_RANGE[0], MINIMAP_WIDTH_RANGE[1]));
 		for (const view of this.views) view.refreshWidth();
+		this.refreshEditors();
 		if (persist) this.scheduleSave();
+	}
+
+	openFocusView(request: CodeFocusRequest): void {
+		new CodeFocusModal(this.app, this, request).open();
 	}
 
 	/* ---------- 设置 ---------- */
@@ -125,6 +168,7 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 			if (mode === "content") view.applySettings();
 			else view.refreshWidth();
 		}
+		this.refreshEditors();
 	}
 
 	/**
@@ -141,8 +185,37 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 
 	/* ---------- 内部 ---------- */
 
-	private decorate(root: HTMLElement): void {
-		for (const view of decorateCodeBlocks(root, this)) this.trackView(view);
+	private decorate(root: HTMLElement, ctx?: MarkdownPostProcessorContext): void {
+		const created = decorateCodeBlocks(root, this);
+		if (created.length === 0) return;
+		for (const view of created) this.trackView(view);
+		if (ctx && typeof ctx.addChild === "function") {
+			ctx.addChild(
+				new CodeBlockLifecycleChild(root, () => {
+					for (const view of created) {
+						if (!this.views.has(view)) continue;
+						view.destroy();
+						this.dropView(view);
+					}
+				})
+			);
+		}
+	}
+
+	private scanOpenReadingViews(): void {
+		this.app.workspace.iterateAllLeaves?.((leaf) => {
+			if (leaf.view.getViewType() !== "markdown") return;
+			this.watchDocument(leaf.view.containerEl.ownerDocument);
+			for (const root of leaf.view.containerEl.querySelectorAll<HTMLElement>(".markdown-preview-view")) {
+				this.decorate(root);
+			}
+		});
+	}
+
+	private scanDocument(doc: Document): void {
+		for (const root of doc.querySelectorAll<HTMLElement>(".markdown-preview-view, .markdown-rendered")) {
+			if (root.isConnected) this.decorate(root);
+		}
 	}
 
 	private trackView(view: CodeBlockView): void {
@@ -171,15 +244,19 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 	private updateViews(doc: Document): void {
 		for (const view of [...this.views]) {
 			if (!view.wrapper.isConnected) {
-				view.destroy();
-				this.dropView(view);
+				// 阅读视图虚拟滚动移出视口时，wrapper 仍挂在缓存的 section DOM 中（parentNode 非空）；
+				// 此时绝不能销毁缩略图，仅跳过本帧更新，待其滚回视口时无缝恢复。
+				if (!view.wrapper.parentNode) {
+					view.destroy();
+					this.dropView(view);
+				}
 				continue;
 			}
 			if (view.wrapper.ownerDocument === doc) view.update();
 		}
 	}
 
-	/** 按当前设置重新包装所有已装饰的代码块。 */
+	/** 按当前设置重新包装所有代码块（包括此前未达到阈值、尚未装饰的阅读视图块）。 */
 	private rebuildAllViews(): void {
 		const roots = new Set<HTMLElement>();
 		for (const view of [...this.views]) {
@@ -188,19 +265,38 @@ export default class CodeBlockAutoCollapsePlugin extends Plugin implements CodeB
 			this.dropView(view);
 			if (root && root.isConnected) roots.add(root);
 		}
+		this.app.workspace.iterateAllLeaves?.((leaf) => {
+			if (leaf.view.getViewType() !== "markdown") return;
+			this.watchDocument(leaf.view.containerEl.ownerDocument);
+			for (const root of leaf.view.containerEl.querySelectorAll<HTMLElement>(".markdown-preview-view")) {
+				if (root.isConnected) roots.add(root);
+			}
+		});
 		for (const root of roots) this.decorate(root);
+		this.refreshEditors();
+	}
+
+	private refreshEditors(): void {
+		for (const view of this.editorViews) {
+			view.dispatch({ effects: refreshEditorEffect.of() });
+		}
 	}
 
 	private handleCssChange(): void {
 		invalidateColorCache();
 		for (const view of this.views) view.refreshColors();
+		this.refreshEditors();
 	}
 
 	private watchDocument(doc: Document): WindowContext | null {
 		const existing = this.windows.get(doc);
 		if (existing) return existing;
 		if (!doc.defaultView) return null;
-		const context = new WindowContext(doc, () => this.updateViews(doc));
+		const context = new WindowContext(
+			doc,
+			() => this.updateViews(doc),
+			() => this.scanDocument(doc)
+		);
 		this.windows.set(doc, context);
 		return context;
 	}

@@ -1,9 +1,9 @@
 {
   "id": "code-block-auto-collapse",
   "name": "Code Block Auto Collapse",
-  "version": "1.0.2",
+  "version": "0.3.2",
   "minAppVersion": "1.13.0",
-  "description": "Collapse long code blocks in Reading view and navigate them with a syntax-colored code minimap.",
+  "description": "Beta (in development, macOS-tested): collapse long code blocks in Reading view and Live Preview, with a CodeGlance-style minimap, class/comment outlines, and a full-height code inspector.",
   "author": "lloyd-kai",
   "authorUrl": "https://github.com/lloyd-kai",
   "isDesktopOnly": false

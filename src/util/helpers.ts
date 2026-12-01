@@ -118,6 +118,15 @@ export function maxScrollTop(container: HTMLElement): number {
 	return Math.max(0, container.scrollHeight - container.clientHeight);
 }
 
+/** 创建与指定 Document 所属窗口一致的脱离父节点 `<div>`（避免对 Document 调用 createDiv 触发 appendChild 异常）。 */
+export function createDetachedDiv(doc: Document, cls: string): HTMLDivElement {
+	const win = (doc.defaultView ?? window) as Window & {
+		createDiv?: (options?: { cls?: string }) => HTMLDivElement;
+	};
+	if (typeof win.createDiv === "function") return win.createDiv({ cls });
+	return createDiv({ cls });
+}
+
 /** 占位用的空实现，便于字段先初始化、onload 时再替换。 */
 export function noopSchedulable(): Schedulable {
 	const fn = ((): void => undefined) as Schedulable;

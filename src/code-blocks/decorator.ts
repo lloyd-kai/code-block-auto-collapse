@@ -4,11 +4,22 @@ import { countLines } from "../util/text";
 /** 阅读视图里 frontmatter / 属性面板的容器，这些位置的 `<pre>` 不是代码块。 */
 const METADATA_SELECTOR = ".metadata-container, .frontmatter, .cm-hmd-frontmatter, [data-property-key]";
 
+/** 由图表、公式或第三方插件接管渲染的特殊容器，不应被当作普通代码块折叠。 */
+const SKIPPED_CONTAINER_SELECTOR = ".mermaid, .block-language-mermaid, .block-language-dataview, .block-language-dataviewjs, .math-block";
+
 /** 已包装的代码块标记，避免重复包装。 */
 const WRAPPER_CLASS = "code-block-auto-collapse";
 
 function isMetadata(pre: HTMLElement): boolean {
 	return Boolean(pre.closest(METADATA_SELECTOR));
+}
+
+function isSpecialRenderedBlock(pre: HTMLElement): boolean {
+	if (pre.classList.contains("language-mermaid") || pre.classList.contains("frontmatter")) return true;
+	if (pre.closest(SKIPPED_CONTAINER_SELECTOR)) return true;
+	// 已经被其他插件替换为 SVG/Canvas 图表的 pre 不应折叠
+	if (!pre.querySelector("code") && Boolean(pre.querySelector("svg, canvas"))) return true;
+	return false;
 }
 
 /**
@@ -23,7 +34,7 @@ export function decorateCodeBlocks(root: HTMLElement, host: CodeBlockHost): Code
 	const blocks = Array.from(root.querySelectorAll<HTMLElement>("pre"));
 	for (const pre of blocks) {
 		if (pre.parentElement?.classList.contains(WRAPPER_CLASS)) continue;
-		if (isMetadata(pre)) continue;
+		if (isMetadata(pre) || isSpecialRenderedBlock(pre)) continue;
 		const code = pre.querySelector<HTMLElement>("code") ?? pre;
 		const text = code.textContent ?? "";
 		const lineCount = countLines(text);

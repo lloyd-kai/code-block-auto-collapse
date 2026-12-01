@@ -63,6 +63,12 @@ export interface CodeBlockSettings {
 	markerRegex: string;
 	/** 标记字体缩放，最终字号为 3 倍该值。 */
 	markerScale: number;
+	/** 在缩略图中按 class / interface / struct / enum 分类显示文字标签。 */
+	showClassLabels: boolean;
+	/** 在缩略图中额外显示函数/方法名称标签。 */
+	showFunctionLabels: boolean;
+	/** 在缩略图符号下方显示 Google 风格注释描述摘要。 */
+	showSymbolDescriptions: boolean;
 }
 
 export const DEFAULT_SETTINGS: CodeBlockSettings = {
@@ -94,6 +100,9 @@ export const DEFAULT_SETTINGS: CodeBlockSettings = {
 	enableMarkers: true,
 	markerRegex: "\\bMARK:(?: -)?(?=\\s|$)|#?region\\b",
 	markerScale: 3,
+	showClassLabels: true,
+	showFunctionLabels: false,
+	showSymbolDescriptions: true,
 };
 
 /** 缩略图宽度的合法区间。 */
@@ -151,5 +160,8 @@ export function normalizeSettings(raw: unknown): CodeBlockSettings {
 		enableMarkers: bool("enableMarkers", DEFAULT_SETTINGS.enableMarkers),
 		markerRegex,
 		markerScale: Math.round(clamp(toNumber(source.markerScale, DEFAULT_SETTINGS.markerScale), 1, 6) * 2) / 2,
+		showClassLabels: bool("showClassLabels", DEFAULT_SETTINGS.showClassLabels),
+		showFunctionLabels: bool("showFunctionLabels", DEFAULT_SETTINGS.showFunctionLabels),
+		showSymbolDescriptions: bool("showSymbolDescriptions", DEFAULT_SETTINGS.showSymbolDescriptions),
 	};
 }
