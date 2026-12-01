@@ -1,0 +1,38 @@
+# Automatic GitHub Release notes categorization.
+# Used when generating release notes from merged PRs.
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: Breaking Changes
+      labels:
+        - breaking-change
+    - title: New Features
+      labels:
+        - enhancement
+    - title: Bug Fixes
+      labels:
+        - bug
+    - title: Performance & Rendering
+      labels:
+        - performance
+    - title: Theme, Plugin & Platform Compatibility
+      labels:
+        - theme/plugin compat
+        - "platform: macos"
+        - "platform: windows"
+        - "platform: linux"
+        - "platform: mobile"
+    - title: Documentation
+      labels:
+        - documentation
+    - title: Dependencies & Maintenance
+      labels:
+        - dependencies
+        - release
+    - title: Other Changes
+      labels:
+        - "*"

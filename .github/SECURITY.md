@@ -25,11 +25,11 @@ report that can be acted on and one that cannot:
 
 ## What is in scope
 
-The plugin is a Reading view post-processor. It reads the DOM Obsidian has
-already rendered and decorates it. It makes no network requests, writes nothing
-to disk, ships no third-party runtime code, and does not touch any file outside
-the vault. See the Disclosures section of the [README](../README.md) for the full
-list.
+The plugin decorates Reading view DOM, registers a Live Preview (CodeMirror 6)
+editor extension, and provides an on-demand CodeGlance focus modal. It makes no
+network requests, writes nothing outside Obsidian's plugin settings (`data.json`),
+never modifies your Markdown notes, and ships no third-party runtime code. See
+the Disclosures section of the [README](../README.md) for the full list.
 
 Reports that are therefore most useful:
 

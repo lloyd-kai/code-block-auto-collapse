@@ -1,0 +1,102 @@
+# 按 .github/labels.yml 自动同步仓库的 Issue / PR 标签。
+# 当 main 上的 .github/labels.yml 更新时自动运行，也可在 Actions 页面手动触发。
+name: Sync labels
+
+permissions:
+  contents: read
+  issues: write
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/labels.yml
+  workflow_dispatch:
+
+concurrency:
+  group: sync-labels
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync repository labels
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Apply labels from .github/labels.yml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          node - <<'EOF'
+          const { readFileSync } = require("node:fs");
+          const { execFileSync } = require("node:child_process");
+
+          const text = readFileSync(".github/labels.yml", "utf8");
+          const labels = [];
+          let current = null;
+
+          const unquote = (raw) => {
+            const trimmed = raw.trim();
+            if (
+              (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+              (trimmed.startsWith("'") && trimmed.endsWith("'"))
+            ) {
+              return trimmed.slice(1, -1);
+            }
+            return trimmed;
+          };
+
+          for (const line of text.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith("#")) continue;
+            const itemMatch = line.match(/^\s*-\s+name:\s*(.+)$/);
+            if (itemMatch) {
+              if (current) labels.push(current);
+              current = { name: unquote(itemMatch[1]), color: "", description: "" };
+              continue;
+            }
+            if (!current) continue;
+            const colorMatch = line.match(/^\s+color:\s*(.+)$/);
+            if (colorMatch) {
+              current.color = unquote(colorMatch[1]).replace(/^#/, "");
+              continue;
+            }
+            const descMatch = line.match(/^\s+description:\s*(.+)$/);
+            if (descMatch) {
+              current.description = unquote(descMatch[1]);
+            }
+          }
+          if (current) labels.push(current);
+
+          if (labels.length === 0) {
+            throw new Error("No labels parsed from .github/labels.yml");
+          }
+
+          for (const label of labels) {
+            if (!label.name || !/^[0-9a-fA-F]{6}$/.test(label.color)) {
+              throw new Error(`Invalid label entry: ${JSON.stringify(label)}`);
+            }
+            execFileSync(
+              "gh",
+              [
+                "label",
+                "create",
+                label.name,
+                "--repo",
+                process.env.REPO,
+                "--color",
+                label.color,
+                "--description",
+                label.description,
+                "--force",
+              ],
+              { stdio: "inherit" }
+            );
+          }
+
+          console.log(`Synced ${labels.length} labels.`);
+          EOF

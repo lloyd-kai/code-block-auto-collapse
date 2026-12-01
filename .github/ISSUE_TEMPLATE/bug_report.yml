@@ -8,6 +8,7 @@ body:
     attributes:
       label: Plugin version
       description: Settings → Community plugins → Code Block Auto Collapse.
+      placeholder: "e.g. 0.3.2"
     validations:
       required: true
 
@@ -15,7 +16,8 @@ body:
     id: obsidian-version
     attributes:
       label: Obsidian version
-      description: Find it in Settings → General or the About dialog.
+      description: Find it in Settings → General or the About dialog (include Installer version if known).
+      placeholder: "e.g. 1.13.0"
     validations:
       required: true
 
@@ -23,9 +25,38 @@ body:
     id: platform
     attributes:
       label: Platform and OS version
-      placeholder: "e.g. macOS 15.2"
+      placeholder: "e.g. macOS 15.2 / Windows 11 / Ubuntu 24.04 / iOS 18"
     validations:
       required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: View / feature area
+      description: Where does the issue occur?
+      options:
+        - Reading view
+        - Live Preview (editor)
+        - CodeGlance focus view (modal)
+        - Minimap / hover preview
+        - Settings / localization
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: theme-plugins
+    attributes:
+      label: Theme and related plugins
+      description: Optional. Mention your active theme, CSS snippets, or other code-block plugins (e.g. Execute Code, Code Styler, Minimal, Phycat).
+      placeholder: "e.g. Default theme / Phycat / Minimal"
+
+  - type: input
+    id: block-info
+    attributes:
+      label: Code block language and line count
+      description: Optional. Helpful for rendering, outline, or performance issues.
+      placeholder: "e.g. python, ~1200 lines"
 
   - type: textarea
     id: steps
@@ -38,14 +69,14 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Expected behaviour
+      label: Expected behavior
     validations:
       required: true
 
   - type: textarea
     id: actual
     attributes:
-      label: Actual behaviour
+      label: Actual behavior
     validations:
       required: true
 
@@ -53,4 +84,4 @@ body:
     id: details
     attributes:
       label: Logs, screenshots or settings
-      description: Share any relevant console output, screenshots, theme or plugin settings. Remove private note content before posting.
+      description: Share any relevant console output (Ctrl/Cmd+Shift+I), screenshots, theme or plugin settings. Remove private note content before posting.

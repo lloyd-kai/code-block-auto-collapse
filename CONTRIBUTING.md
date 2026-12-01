@@ -6,10 +6,11 @@ message format, versioning policy, and issue conventions used in this repository
 - [Branch model (GitFlow)](#branch-model-gitflow)
 - [Commit messages](#commit-messages)
 - [Versioning](#versioning)
-- [Issues](#issues)
+- [Issues and labels](#issues-and-labels)
 - [Pull requests](#pull-requests)
 - [Publishing to the community directory](#publishing-to-the-community-directory)
 - [Local checks](#local-checks)
+- [Code of conduct and contributors](#code-of-conduct-and-contributors)
 
 ## Branch model (GitFlow)
 
@@ -125,10 +126,12 @@ snippet or theme that reads --cbac-max-lines must be updated to
 > `manifest.version` may contain **only digits and periods**. Obsidian requires
 > `x.y.z`, and the GitHub release tag must match the manifest version exactly.
 
-Pre-release identifiers such as `3.1.0-beta.1` are therefore **not** valid in
-`manifest.json`. A beta is not a suffix, it is a release cycle: ship it as
-`3.1.0` from a `release/3.1.0` branch, tag it `3.1.0`, and mark the GitHub
-release as a pre-release.
+Pre-release identifiers such as `0.4.0-beta.1` are therefore **not** valid in
+`manifest.json`. A beta is not a suffix, it is a release cycle: ship it as a
+`0.x.y` version (for example `0.4.0`), tag it `0.4.0`, and let
+`.github/workflows/release.yml` publish it as a GitHub pre-release. Once the
+plugin reaches `1.0.0`, tags `1.x.y` and above create a draft release for final
+maintainer review before publishing.
 
 Which number to bump:
 
@@ -156,18 +159,25 @@ right.
 
 Apply version bumps on the `release/*` or `hotfix/*` branch.
 
-## Issues
+## Issues and labels
 
 Search for an existing report, then choose the appropriate [issue form](https://github.com/lloyd-kai/code-block-auto-collapse/issues/new/choose). Add a short summary after the form's title prefix.
 
-- **Bug reports** need the plugin and Obsidian versions, platform, steps to
-  reproduce, expected behavior and actual behavior. A minimal code block,
-  relevant settings, logs and screenshots are welcome.
+- **Bug reports** need the plugin and Obsidian versions, platform, view area,
+  steps to reproduce, expected behavior and actual behavior. A minimal code
+  block, theme/plugin info, logs and screenshots are welcome.
+- **Theme, plugin or platform compatibility** reports capture layout conflicts
+  and real-device verification across Windows, Linux, mobile, and third-party
+  themes.
 - **Feature requests** need a use case and the behavior you want.
 - **Security reports** go through the private channel described in
   [SECURITY.md](.github/SECURITY.md).
 
-Maintainers add `needs info` when they need more details from the reporter.
+Repository labels are declared in [.github/labels.yml](.github/labels.yml) and
+synced automatically via `.github/workflows/sync-labels.yml`. Maintainers add
+`needs info` when more details are needed from the reporter, plus area/platform
+labels (`reading-view`, `live-preview`, `minimap`, `focus-view`,
+`theme/plugin compat`, `performance`, `platform:*`) to triage work.
 
 ## Pull requests
 
@@ -177,7 +187,9 @@ Maintainers add `needs info` when they need more details from the reporter.
 2. Keep the PR focused on one change. Include the summary, the related issue
    if there is one, and the checks you ran with their results. Include platform
    details for platform-specific changes and screenshots for visible changes.
-3. Run `npm run preflight` before opening the PR and check that CI passes.
+3. Run `npm run preflight` before opening the PR and check that CI and PR
+   hygiene checks pass (Conventional Commit PR title, no forbidden build/local
+   files, and `develop` target for runtime changes).
    Use `Refs #123` on `develop`. Use `Closes #123` on a PR that targets
    `main` and resolves the issue.
 4. Merge with a merge commit to preserve the branch history.
@@ -203,9 +215,10 @@ workflow uploads the runtime files as GitHub Release attachments.
 1. Run `npm run preflight` and confirm that the version in `main`'s
    `manifest.json` matches the tag of a published GitHub Release. For a new
    version, tag the release commit on `main` with the version number and push
-   that tag to the canonical repository. The release workflow builds and tests
-   the plugin, attests the three runtime files and attaches them to a draft.
-   Add release notes and publish it.
+   that tag to the canonical repository. The release workflow validates
+   submission constraints, builds and tests the plugin, attests the three
+   runtime files, and creates either a public pre-release (`0.x.y`) or a draft
+   release (`1.x.y` and above) for maintainer review.
 2. Sign in to the [Obsidian community directory](https://community.obsidian.md)
    and connect the GitHub account that owns this repository. Check **Plugins**
    for an existing entry. Use **New plugin** for the first submission.
@@ -231,3 +244,11 @@ that way. If a new warning appears, fix it rather than silencing the rule —
 Obsidian's reviewers run the same rule set. The two warnings this repository used
 to carry, and why raising `minAppVersion` to 1.13.0 cleared them, are recorded in
 [CHANGELOG.md](CHANGELOG.md).
+
+## Code of conduct and contributors
+
+All participants are expected to follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+GitHub automatically credits merged commit authors in the repository's
+[Contributors](https://github.com/lloyd-kai/code-block-auto-collapse/graphs/contributors)
+graph and highlights first-time contributors in generated release notes via
+[.github/release.yml](.github/release.yml).

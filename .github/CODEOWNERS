@@ -1,0 +1,12 @@
+# Default code owners for automatic PR review requests.
+# See https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+* @lloyd-kai
+
+# Release metadata, workflows, and community submission files
+/manifest.json @lloyd-kai
+/versions.json @lloyd-kai
+/package.json @lloyd-kai
+/.github/ @lloyd-kai
+/tools/validate-submission.mjs @lloyd-kai
+/tools/package-release.mjs @lloyd-kai

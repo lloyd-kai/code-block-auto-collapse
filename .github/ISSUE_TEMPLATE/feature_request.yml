@@ -1,8 +1,23 @@
 name: Feature request
-description: Suggest a capability the plugin does not have
+description: Suggest a capability or improvement for the plugin
 title: "[Feature] "
 labels: ["enhancement"]
 body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Code block folding
+        - Minimap & hover preview
+        - Live Preview (editor)
+        - CodeGlance focus view
+        - Commands / hotkeys
+        - Settings / CSS styling
+        - Other
+    validations:
+      required: true
+
   - type: textarea
     id: problem
     attributes:
@@ -18,3 +33,16 @@ body:
       description: What should the plugin do in that situation?
     validations:
       required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or references
+      description: Optional. Mention any workarounds, screenshots, or reference behavior (e.g. IDEA CodeGlance Pro).
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be willing to open a pull request for this feature.

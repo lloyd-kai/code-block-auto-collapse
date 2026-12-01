@@ -2,10 +2,13 @@ blank_issues_enabled: false
 contact_links:
   - name: Settings reference
     url: https://github.com/lloyd-kai/code-block-auto-collapse#settings-overview
-    about: Look up plugin settings in the README.
+    about: Look up plugin settings and CSS variables in the README.
   - name: Contributing guide
     url: https://github.com/lloyd-kai/code-block-auto-collapse/blob/main/CONTRIBUTING.md
-    about: Read the guidelines for issues and pull requests.
+    about: Read the branch model, commit format, and PR guidelines.
+  - name: Release notes & changelog
+    url: https://github.com/lloyd-kai/code-block-auto-collapse/blob/main/CHANGELOG.md
+    about: Check recent fixes and known changes before filing an issue.
   - name: Report a vulnerability privately
     url: https://github.com/lloyd-kai/code-block-auto-collapse/security/advisories/new
     about: Send a private security report to the maintainers.

@@ -358,7 +358,5 @@ Bugs present before this release, all of them in the minimap and folding path:
 - Every slider input rebuilt the entire document. Settings changes are now
   classified as `rebuild`, `content`, or `layout`, with a debounce.
 
-[Unreleased]: https://github.com/lloyd-kai/code-block-auto-collapse/compare/1.0.2...HEAD
-[1.0.2]: https://github.com/lloyd-kai/code-block-auto-collapse/compare/1.0.1...1.0.2
-[1.0.1]: https://github.com/lloyd-kai/code-block-auto-collapse/compare/1.0.0...1.0.1
-[1.0.0]: https://github.com/lloyd-kai/code-block-auto-collapse/releases/tag/1.0.0
+[Unreleased]: https://github.com/lloyd-kai/code-block-auto-collapse/compare/0.3.2...HEAD
+[0.3.2]: https://github.com/lloyd-kai/code-block-auto-collapse/releases/tag/0.3.2

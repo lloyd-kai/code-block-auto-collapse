@@ -1,0 +1,134 @@
+# PR 规范与防误提守门：
+#   1. 校验 PR 标题符合 Conventional Commits（与 CONTRIBUTING.md 一致）；
+#   2. 拦截误提交的构建产物与本地文件（main.js / release/ / _local/ / *.zip 等）；
+#   3. 保护 main 分支：修改 src/ 或 styles.css 的 PR 应合入 develop，除非同时在
+#      release/* / hotfix/* 中更新 manifest.json 版本号。
+name: PR hygiene
+
+permissions:
+  contents: read
+  pull-requests: read
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+
+concurrency:
+  group: pr-hygiene-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Validate PR conventions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR title, tracked files, and target branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require("node:child_process");
+          const { appendFileSync } = require("node:fs");
+
+          const title = (process.env.PR_TITLE || "").trim();
+          const prNumber = process.env.PR_NUMBER;
+          const baseRef = process.env.BASE_REF;
+          const headRef = process.env.HEAD_REF;
+          const repo = process.env.REPO;
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+
+          const errors = [];
+          const notes = [];
+
+          // 1. Conventional Commits PR title check
+          const titleRe =
+            /^(feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert|release)(\([a-z0-9._/-]+\))?!?: .{3,120}$/;
+          if (!titleRe.test(title)) {
+            errors.push(
+              `PR title "${title}" does not follow Conventional Commits (e.g. "fix(minimap): handle zero-height blocks" or "release: 0.4.0").`
+            );
+          }
+
+          // 2. Inspect changed files via GitHub CLI
+          const rawFiles = execFileSync(
+            "gh",
+            ["pr", "view", prNumber, "-R", repo, "--json", "files", "--jq", ".files[].path"],
+            { encoding: "utf8" }
+          );
+          const files = rawFiles
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean);
+
+          const forbiddenPatterns = [
+            [/^main\.js$/, "main.js must not be committed; it is attached to GitHub Releases only."],
+            [/\.map$/, "Source map files (*.map) must not be committed."],
+            [/^data\.json$/, "Local plugin settings (data.json) must not be committed."],
+            [/^release\//, "Generated release/ directory must not be committed."],
+            [/\.zip$/, "Release ZIP archives must not be committed."],
+            [/^_local\//, "Local working notes (_local/) must not be committed."],
+            [/^test-vault\//, "Local test vault (test-vault/) must not be committed."],
+            [/^_CodeGlancePro\//, "Reference clone (_CodeGlancePro/) must not be committed."],
+            [/^\.workbuddy-ai\//, "Local assistant state (.workbuddy-ai/) must not be committed."],
+          ];
+
+          for (const file of files) {
+            for (const [pattern, reason] of forbiddenPatterns) {
+              if (pattern.test(file)) {
+                errors.push(`Forbidden file in PR: "${file}" — ${reason}`);
+              }
+            }
+          }
+
+          // 3. Protect main branch from unversioned runtime changes
+          const touchesRuntime = files.some(
+            (file) => file.startsWith("src/") || file === "styles.css"
+          );
+          const touchesManifest = files.includes("manifest.json");
+          if (baseRef === "main" && touchesRuntime && !touchesManifest) {
+            errors.push(
+              `This PR targets "main" and modifies runtime files (src/ or styles.css) without updating manifest.json. ` +
+                `Feature and fix PRs should target "develop"; only release/* or hotfix/* PRs bump manifest.json into "main" (see CONTRIBUTING.md).`
+            );
+          } else if (baseRef === "main" && !touchesRuntime) {
+            notes.push("Repository-only maintenance PR into `main` (runtime build unaffected).");
+          } else {
+            notes.push(`Targeting \`${baseRef}\` from \`${headRef}\` (${files.length} file(s) changed).`);
+          }
+
+          if (summaryPath) {
+            const lines = [
+              "### PR Hygiene Check",
+              "",
+              `- **Title**: \`${title}\``,
+              `- **Branch**: \`${headRef}\` -> \`${baseRef}\``,
+              `- **Files changed**: ${files.length}`,
+              ...notes.map((n) => `- ${n}`),
+              "",
+            ];
+            if (errors.length > 0) {
+              lines.push("#### Issues to fix", ...errors.map((e) => `- ${e}`), "");
+            } else {
+              lines.push("All PR convention checks passed.");
+            }
+            appendFileSync(summaryPath, lines.join("\n") + "\n");
+          }
+
+          if (errors.length > 0) {
+            for (const err of errors) console.error(`::error::${err}`);
+            process.exit(1);
+          }
+          console.log("PR hygiene checks passed.");
+          EOF

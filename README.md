@@ -1,5 +1,10 @@
 # Code Block Auto Collapse
 
+[![CI](https://github.com/lloyd-kai/code-block-auto-collapse/actions/workflows/ci.yml/badge.svg)](https://github.com/lloyd-kai/code-block-auto-collapse/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/lloyd-kai/code-block-auto-collapse?include_prereleases&label=release)](https://github.com/lloyd-kai/code-block-auto-collapse/releases)
+[![Obsidian](https://img.shields.io/badge/Obsidian-1.13.0%2B-7c3aed)](https://obsidian.md)
+[![License: MIT](https://img.shields.io/github/license/lloyd-kai/code-block-auto-collapse)](LICENSE)
+
 **English** · [中文](#中文说明)
 
 **Version 0.3.2** (Beta / Pre-release) · requires Obsidian **1.13.0** or newer · macOS-tested
@@ -117,23 +122,33 @@ preview scrolling accumulates small trackpad deltas. See [macOS verification](MA
 ```text
 src/main.ts                       Plugin entry, events, settings persistence
 src/settings.ts                   Settings shape and validation
-src/settings-tab.ts               Settings tab
+src/settings-tab.ts               Declarative settings tab
 src/i18n.ts                       Interface text (English base, Chinese auto-switch)
 src/types.ts                      Enum literal types
-src/code-blocks/                  Code block decoration and the collapsed view
+src/code-blocks/                  Reading-view decoration and collapsed view
+src/editor/                       Live Preview (CodeMirror 6) folding and minimap overlay
+src/modal/                        Full-height IDEA-style CodeGlance focus modal
 src/minimap/geometry.ts           Minimap geometry and line/coordinate mapping
 src/minimap/code-minimap.ts       Minimap component (drawing, viewport, interaction)
-src/render/                       Glyph rasterization, syntax colors, canvas painting
+src/platform/                     Per-window context (popouts, DPR) and wheel/trackpad steps
+src/render/                       ImageData rasterizer, glyphs, syntax colors, symbol/doc parser
 src/preview/code-lens.ts          Hover code preview
 src/util/                         Numeric, DOM, color, and text helpers
+tools/bump-version.mjs                Syncs versions across manifest, package, versions, and README
 tools/generate-character-weights.mjs  Generates the glyph weight table from upstream CodeGlance Pro
+tools/install-local.mjs               Installs built runtime files into a local Obsidian vault
 tools/package-release.mjs             Syncs release/ and packs the release ZIP
 tools/validate-submission.mjs         Submission checks (manifest constraints, version agreement, artifact hashes)
 tools/smoke-test.mjs                  Pure-logic smoke tests
+tools/platform-test.mjs               Happy DOM window, input, Live Preview, and modal regressions
 eslint.config.mjs                     ESLint config matching the official community plugin review
-.github/workflows/ci.yml              Lint, test and build on Linux, Windows and macOS
-.github/workflows/release.yml         Tag-driven release: build, attest, draft the GitHub release
-.github/dependabot.yml                Weekly dependency and action version updates, targeting develop
+.github/workflows/ci.yml              Lint, test, build (Linux/Windows/macOS), audit, and submission check
+.github/workflows/pr-hygiene.yml      PR Conventional Commit title, forbidden-file, and branch checks
+.github/workflows/release.yml         Tag-driven release: validate, build, attest, and publish GitHub Release
+.github/workflows/sync-labels.yml     Declarative label sync from .github/labels.yml
+.github/CODEOWNERS                    Automatic PR review routing
+.github/release.yml                   Categorized release notes and new-contributor highlights
+CODE_OF_CONDUCT.md                    Community standards (Contributor Covenant 2.1)
 manifest.json / versions.json / styles.css / main.js
 release/code-block-auto-collapse/     Ready-to-copy plugin directory
 code-block-auto-collapse-<version>.zip  Release archive
@@ -165,7 +180,7 @@ npm run release
 That single command does everything needed to ship:
 
 1. `tsc --noEmit` type-checks the whole `src/` tree.
-2. esbuild bundles and minifies `src/main.ts` into `main.js` (about 43 KB).
+2. esbuild bundles and minifies `src/main.ts` into `main.js` (about 110 KB).
 3. The three runtime files are copied into `release/code-block-auto-collapse/`.
 4. The same in-memory buffers are written into `code-block-auto-collapse-<version>.zip`, with forward-slash entry paths and the plugin directory level included.
 
@@ -181,7 +196,11 @@ Maintainers submit the plugin through the [Obsidian community directory](https:/
 
 ## Contributing
 
-Use the [issue forms](https://github.com/lloyd-kai/code-block-auto-collapse/issues/new/choose) for bugs and feature requests. Open feature and fix PRs against `develop`. See [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit and release conventions.
+Contributions, bug reports, and cross-platform/theme test feedback are welcome! Use the [issue forms](https://github.com/lloyd-kai/code-block-auto-collapse/issues/new/choose) for bugs, compatibility reports, and feature requests. Open feature and fix PRs against `develop`. See [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit, and release conventions, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community standards.
+
+## Contributors
+
+Thanks to everyone who has contributed code, testing, and documentation to this repository — see the full [Contributors list](https://github.com/lloyd-kai/code-block-auto-collapse/graphs/contributors).
 
 ## Acknowledgments
 
@@ -346,9 +365,13 @@ npm run install:local -- --vault "/Users/you/Documents/我的笔记库"
 
 维护者通过 [Obsidian 社区目录](https://community.obsidian.md) 提交审核。仓库默认分支的版本需有对应的公开 GitHub Release。具体步骤见[维护者清单](CONTRIBUTING.md#publishing-to-the-community-directory)和 [Obsidian 官方送审指南](https://docs.obsidian.md/Plugins/Releasing/Submit%20your%20plugin)。
 
-## 致谢
+## 贡献者与致谢
 
-感谢 **[GPT（OpenAI）](https://github.com/openai/codex)** 和 **[DeepSeek](https://github.com/deepseek-ai)** 在开发过程中提供的辅助。
+欢迎提交 Bug 反馈、跨平台/主题兼容性测试记录以及 Pull Request！提交前请阅读[贡献指南](CONTRIBUTING.md)与[行为准则](CODE_OF_CONDUCT.md)。
+
+感谢所有为本项目贡献代码、测试与文档的[贡献者们](https://github.com/lloyd-kai/code-block-auto-collapse/graphs/contributors)。
+
+同时感谢 **[GPT（OpenAI）](https://github.com/openai/codex)** 和 **[DeepSeek](https://github.com/deepseek-ai)** 在开发过程中提供的辅助。
 
 ## 隐私与合规声明
 

@@ -1,0 +1,65 @@
+name: Theme, plugin or platform compatibility
+description: Report a layout conflict with a theme/plugin, or share test results on Windows, Linux, or mobile
+title: "[Compat] "
+labels: ["theme/plugin compat"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping test **Code Block Auto Collapse** across themes, plugins, and platforms!
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      placeholder: "e.g. 0.3.2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (desktop)
+        - Windows (desktop)
+        - Linux (desktop)
+        - iOS (mobile)
+        - Android (mobile)
+    validations:
+      required: true
+
+  - type: input
+    id: obsidian-and-os
+    attributes:
+      label: Obsidian version and OS version
+      placeholder: "e.g. Obsidian 1.13.0 on Windows 11 24H2"
+    validations:
+      required: true
+
+  - type: input
+    id: target
+    attributes:
+      label: Theme / plugin name and version
+      description: Leave blank if reporting a general platform/OS test result with the Default theme.
+      placeholder: "e.g. Minimal 7.7 / AnuPpuccin / Code Styler"
+
+  - type: dropdown
+    id: view-mode
+    attributes:
+      label: Affected view
+      options:
+        - Reading view
+        - Live Preview
+        - CodeGlance focus view
+        - Multiple views
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens?
+      description: Describe the visual glitch, conflict, or test result. Screenshots or DevTools element styles are especially helpful.
+    validations:
+      required: true

@@ -1,0 +1,74 @@
+# Declarative issue & PR label catalog.
+# Synced automatically to GitHub by .github/workflows/sync-labels.yml.
+- name: bug
+  color: d73a4a
+  description: Something isn't working
+- name: enhancement
+  color: a2eeef
+  description: New feature or request
+- name: performance
+  color: fbca04
+  description: Rendering speed, scroll smoothness, or memory usage
+- name: theme/plugin compat
+  color: e99695
+  description: Compatibility issue with an Obsidian theme or third-party plugin
+- name: reading-view
+  color: 1d76db
+  description: Related to Reading view post-processing
+- name: live-preview
+  color: 0e8a16
+  description: Related to Live Preview (CodeMirror 6)
+- name: minimap
+  color: 5319e7
+  description: Related to the CodeGlance-style minimap or hover preview
+- name: focus-view
+  color: 006b75
+  description: Related to the full-height CodeGlance focus modal
+- name: "platform: macos"
+  color: c5def5
+  description: Specific to macOS desktop
+- name: "platform: windows"
+  color: c5def5
+  description: Specific to Windows desktop
+- name: "platform: linux"
+  color: c5def5
+  description: Specific to Linux desktop
+- name: "platform: mobile"
+  color: bfd4f2
+  description: Specific to iOS or Android mobile
+- name: accessibility
+  color: f143ab
+  description: Barrier affecting keyboard navigation or assistive technology
+- name: documentation
+  color: 0075ca
+  description: Improvements or additions to documentation
+- name: needs info
+  color: d876e3
+  description: More details or reproduction steps are needed from the reporter
+- name: good first issue
+  color: 7057ff
+  description: Good for newcomers
+- name: help wanted
+  color: 008672
+  description: Extra attention or community PRs are welcome
+- name: release
+  color: 0052cc
+  description: Versioning, packaging, or Obsidian community directory submission
+- name: breaking-change
+  color: b60205
+  description: Breaking change to settings, CSS variables, or behavior
+- name: dependencies
+  color: 0366d6
+  description: Pull requests that update a dependency file
+- name: duplicate
+  color: cfd3d7
+  description: This issue or pull request already exists
+- name: invalid
+  color: e4e669
+  description: This doesn't seem right
+- name: question
+  color: d876e3
+  description: Further information is requested
+- name: wontfix
+  color: ffffff
+  description: This will not be worked on

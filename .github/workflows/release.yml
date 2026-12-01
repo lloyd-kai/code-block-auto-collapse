@@ -1,4 +1,4 @@
-# 打 tag 即自动构建并创建 GitHub Release。
+# 打 tag 即自动构建、校验并创建 GitHub Release。
 #
 # 为什么需要它：社区目录要求 Release 的 tag 与 manifest.json 的 version 完全一致，
 # 且附件必须是 main.js / manifest.json / styles.css 三个文件。手工上传很容易漏文件或
@@ -49,14 +49,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # 发版前先过一遍官方规则集与纯逻辑测试。任一失败就不该产出 Release。
-      - name: Lint and test
+      # 发版前完整跑通官方规则集、测试、打包与提交约束校验，任一失败就不该产出 Release。
+      - name: Lint, test, package and validate
         run: |
           npm run lint
           npm test
-
-      - name: Build plugin
-        run: npm run build
+          npm run release
+          npm run validate
 
       - name: Generate artifact attestation
         uses: actions/attest@v4
@@ -65,6 +64,23 @@ jobs:
             main.js
             manifest.json
             styles.css
+
+      - name: Publish release checksum summary
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          {
+            echo "### Release \`${tag}\` Artifacts"
+            echo ""
+            echo "| File | Size | SHA-256 |"
+            echo "| --- | ---: | --- |"
+            for f in main.js manifest.json styles.css; do
+              bytes="$(wc -c < "$f" | tr -d ' ')"
+              kb="$(node -e "console.log((${bytes} / 1024).toFixed(1))")"
+              hash="$(sha256sum "$f" | awk '{print $1}')"
+              echo "| \`$f\` | ${kb} KB | \`${hash}\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create or update the release
         env:

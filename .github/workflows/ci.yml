@@ -80,6 +80,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 确保运行时（非 devDependencies）零已知安全漏洞，与插件零运行时依赖承诺一致。
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+
       # release 会 build，并保证「根目录 main.js / release/ 目录 / ZIP 内」
       # 三份产物哈希一致；validate 再按官方提交要求逐条核对 manifest 与 ZIP 结构。
       # 这两步就是自动审核扫描器会看的东西，别等提交了才发现。
@@ -88,6 +92,24 @@ jobs:
 
       - name: Validate submission constraints
         run: npm run validate
+
+      - name: Publish artifact summary
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./manifest.json').version")"
+          zip_file="code-block-auto-collapse-${version}.zip"
+          {
+            echo "### Build & Submission Summary (\`${version}\`)"
+            echo ""
+            echo "| Artifact | Size | SHA-256 |"
+            echo "| --- | ---: | --- |"
+            for f in main.js manifest.json styles.css "$zip_file"; do
+              bytes="$(wc -c < "$f" | tr -d ' ')"
+              kb="$(node -e "console.log((${bytes} / 1024).toFixed(1))")"
+              hash="$(sha256sum "$f" | awk '{print $1}')"
+              echo "| \`$f\` | ${kb} KB | \`${hash}\` |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload release zip
         # v6 起才改用 Node.js 24；v4 仍指向 Node.js 20，运行器会强制它跑在
